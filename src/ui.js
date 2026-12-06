@@ -1,0 +1,91 @@
+// DOM overlay: HUD, toasts, tips, menus and dialogs.
+const $ = (id) => document.getElementById(id);
+
+export class UI {
+  constructor() {
+    this.toastsEl = $('toasts');
+    this.handlers = {};
+    this.lastHud = {};
+    this.screens = ['scrTitle', 'scrTutorials', 'scrExpedition', 'scrSettings', 'scrPause', 'scrStuck', 'scrResult'];
+    $('tipOk').onclick = () => this.hideTip();
+    $('pauseBtn').onclick = () => this.pause();
+    $('dashBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.handlers.dash?.(); });
+    document.querySelectorAll('[data-back]').forEach((b) => (b.onclick = () => this.show('scrTitle')));
+  }
+  on(name, fn) { this.handlers[name] = fn; }
+
+  show(id) {
+    for (const s of this.screens) $(s).classList.toggle('hidden', s !== id);
+    $('hud').classList.toggle('hidden', !!id && id !== 'scrPause' && id !== 'scrStuck' && id !== 'scrResult');
+  }
+  showHud() { for (const s of this.screens) $(s).classList.add('hidden'); $('hud').classList.remove('hidden'); }
+  hideAll() { for (const s of this.screens) $(s).classList.add('hidden'); }
+
+  setGoal(text) { $('goalText').textContent = text; }
+  setDashVisible(v) { $('dashBtn').classList.toggle('hidden', !v); }
+  setHud(h) {
+    const L = this.lastHud;
+    const pct = `${Math.round(h.prog * 100)}%`;
+    if (L.pct !== pct) { $('goalBar').style.width = pct; L.pct = pct; }
+    if (L.label !== h.progLabel) { $('goalLabel').textContent = h.progLabel; L.label = h.progLabel; }
+    const t = Math.floor(h.time), ts = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    if (L.ts !== ts) { $('timer').textContent = ts; L.ts = ts; }
+    const size = `${h.size < 10 ? h.size.toFixed(1) : Math.round(h.size)} m`;
+    if (L.size !== size) { $('sizeVal').textContent = size; L.size = size; }
+    if (L.pull !== h.pull) { $('pullVal').textContent = h.pull; L.pull = h.pull; }
+    if (h.next !== undefined && L.next !== h.next) { $('nextVal').textContent = h.next || 'Everything!'; L.next = h.next; }
+    const np = `${Math.round((h.nextP ?? 1) * 100)}%`;
+    if (L.np !== np) { $('nextBar').style.width = np; L.np = np; }
+    const dash = Math.round(h.dash * 100);
+    if (L.dash !== dash) { const b = $('dashBtn'); b.style.setProperty('--c', `${dash}%`); b.classList.toggle('ready', dash >= 100); L.dash = dash; }
+  }
+
+  toast(text, style = '') {
+    const el = document.createElement('div');
+    el.className = `toast glass ${style}`;
+    el.textContent = text;
+    this.toastsEl.appendChild(el);
+    while (this.toastsEl.children.length > 3) this.toastsEl.firstChild.remove();
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 2600);
+  }
+  clearToasts() { this.toastsEl.innerHTML = ''; }
+
+  tip(text) {
+    $('tipText').textContent = text;
+    $('tip').classList.remove('hidden');
+    clearTimeout(this.tipTimer);
+    this.tipTimer = setTimeout(() => this.hideTip(), 9000);
+  }
+  hideTip() { $('tip').classList.add('hidden'); }
+
+  pause() { this.handlers.pause?.(); }
+  showStuck(text) { $('stuckText').textContent = text; this.show('scrStuck'); $('hud').classList.remove('hidden'); this.handlers.stuck?.(); }
+
+  showResult(r) {
+    $('resTitle').textContent = r.title;
+    $('resStars').innerHTML = r.win ? [1, 2, 3].map((i) => `<span class="${i <= r.stars ? '' : 'off'}">★</span>`).join('') : '<span class="off">★★★</span>';
+    $('resLine').textContent = r.line;
+    $('resCreative').classList.toggle('hidden', !r.creative);
+    const t = Math.floor(r.time);
+    $('resTime').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    $('resEaten').textContent = `${Math.round(r.eaten * 100)}%`;
+    $('resSize').textContent = r.size ? `${r.size.toFixed(1)} m` : '–';
+    $('rNext').classList.toggle('hidden', !r.win || !!r.noNext);
+    $('rNext').textContent = r.nextLabel || 'Next';
+    this.hideTip();
+    this.show('scrResult');
+    this.handlers.result?.(r);
+  }
+
+  chips(elId, options, value, onPick) {
+    const el = $(elId);
+    el.innerHTML = '';
+    for (const [val, label] of options) {
+      const b = document.createElement('button');
+      b.className = `chip${val === value ? ' on' : ''}`;
+      b.textContent = label;
+      b.onclick = () => { onPick(val); this.chips(elId, options, val, onPick); };
+      el.appendChild(b);
+    }
+  }
+}

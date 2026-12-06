@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#121110">
+<title>This Sucks: A Black Hole Story</title>
+<style>
+/* UI skin: neutral dark glass, one warm accent. World colours live in themes.js / style.js. */
+:root {
+  --ink: #121110; --panel: rgba(20, 18, 16, 0.74); --panel-solid: #1b1917; --line: rgba(255,255,255,0.12); --line-strong: rgba(255,255,255,0.22);
+  --text: #f5f1ea; --dim: #b4ada3; --accent: #ffb35c; --accent-ink: #1a1208; --good: #9fe0a8; --bad: #ff9b8a; --star: #ffc861;
+  --hr: 12px; --blur: blur(14px);
+  --font: "Inter", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--text); font-family: var(--font); user-select: none; -webkit-user-select: none; }
+canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+button { font-family: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hidden { display: none !important; }
+.glass { background: var(--panel); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--hr); }
+
+/* ---------- screens ---------- */
+.screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(24px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom)); gap: 14px;
+  background: radial-gradient(90% 60% at 50% 30%, #2a241d 0%, #151311 55%, #0d0c0b 100%); overflow-y: auto; z-index: 20; }
+.screen.overlay { background: rgba(10, 9, 8, 0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.logo { text-align: center; line-height: 0.92; margin-bottom: 4px; }
+.logo .big { font-size: clamp(50px, 12.5vw, 100px); font-weight: 900; letter-spacing: -0.035em; color: var(--text); }
+.logo .sub { display: block; margin-top: 12px; font-size: clamp(15px, 3.6vw, 19px); font-weight: 600; color: var(--dim); letter-spacing: 0.02em; }
+.hole-art { width: 150px; height: 150px; border-radius: 50%; position: relative; margin: 4px auto 10px; background: #000;
+  box-shadow: 0 0 0 2px #fff4dc, 0 0 10px 3px rgba(255,200,130,0.9), 0 0 38px 10px rgba(255,160,80,0.35), 0 0 90px 30px rgba(255,140,60,0.12); }
+.hole-art .crumb { position: absolute; width: 10px; height: 10px; border-radius: 2px; background: #e9e2d6; animation: orbit 2.8s linear infinite; left: 70px; top: 70px; }
+.hole-art .crumb.b { background: #9fbf8a; animation-duration: 3.6s; animation-delay: -1.2s; width: 8px; height: 8px; }
+.hole-art .crumb.c { background: var(--accent); animation-duration: 4.4s; animation-delay: -2.2s; border-radius: 50%; }
+@keyframes orbit { 0% { transform: rotate(0deg) translateX(96px) scale(1); opacity: 1; } 80% { opacity: 1; } 100% { transform: rotate(520deg) translateX(0) scale(0.1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hole-art .crumb { animation: none; display: none; } }
+
+.menu { display: flex; flex-direction: column; gap: 10px; width: min(340px, 100%); }
+.btn { border: 0; border-radius: var(--hr); padding: 15px 20px; font-size: 18px; font-weight: 700; color: var(--accent-ink); background: var(--accent); min-height: 52px;
+  box-shadow: 0 1px 0 rgba(255,255,255,0.35) inset, 0 8px 20px rgba(0,0,0,0.3); transition: transform .08s, filter .15s; }
+.btn:hover { filter: brightness(1.06); }
+.btn:active { transform: translateY(1px) scale(0.99); }
+.btn.alt { background: rgba(255,255,255,0.1); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.btn.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); font-weight: 600; }
+.btn.small { padding: 11px 14px; font-size: 16px; min-height: 44px; }
+h2 { margin: 0 0 2px; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+.hint { color: var(--dim); font-size: 14px; text-align: center; max-width: 380px; margin: 0; line-height: 1.45; }
+.card { width: min(420px, 100%); background: var(--panel); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-radius: 16px; padding: 18px; box-shadow: inset 0 0 0 1px var(--line), 0 20px 50px rgba(0,0,0,0.35); }
+.levelcard { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; border: 0; border-radius: var(--hr); padding: 12px 14px; margin-bottom: 8px;
+  background: rgba(255,255,255,0.05); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); min-height: 64px; }
+.levelcard:last-child { margin-bottom: 0; }
+.levelcard:hover { background: rgba(255,255,255,0.08); }
+.levelcard .num { width: 42px; height: 42px; border-radius: 50%; background: #000; box-shadow: 0 0 0 1.5px #fff4dc, 0 0 10px rgba(255,180,100,0.6); display: grid; place-items: center; font-weight: 800; font-size: 17px; flex: none; }
+.levelcard .t { font-weight: 700; font-size: 17px; } .levelcard .d { color: var(--dim); font-size: 14px; }
+.levelcard .stars { margin-left: auto; font-size: 17px; letter-spacing: 2px; color: var(--star); white-space: nowrap; }
+.field { margin-bottom: 14px; } .field:last-child { margin-bottom: 0; }
+.field label { display: block; font-size: 13px; color: var(--dim); margin-bottom: 8px; font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 0; border-radius: 999px; padding: 9px 14px; font-size: 15px; font-weight: 600; color: var(--text); background: rgba(255,255,255,0.06); box-shadow: inset 0 0 0 1px var(--line); min-height: 40px; }
+.chip.on { background: var(--text); color: var(--ink); box-shadow: none; }
+.seedrow { display: flex; gap: 8px; } .seedrow input { flex: 1; min-width: 0; border: 0; border-radius: 10px; padding: 12px; font: 600 16px var(--font); background: rgba(0,0,0,0.35); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.seedrow input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.row { display: flex; gap: 10px; width: min(420px, 100%); } .row .btn { flex: 1; }
+
+/* ---------- HUD ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+#hud .top { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 8px; align-items: flex-start; }
+.goalbox { flex: 1; max-width: 440px; padding: 10px 12px 10px; }
+.goalbox .g { font-weight: 650; font-size: 15px; line-height: 1.25; }
+.bar { position: relative; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.14); margin-top: 8px; overflow: hidden; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; border-radius: 99px; background: var(--accent); transition: width .2s; }
+.goalbox .pl { font-size: 12.5px; color: var(--dim); margin-top: 5px; font-weight: 500; }
+.tr { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.timer { padding: 0 12px; height: 44px; display: grid; place-items: center; font-weight: 650; font-variant-numeric: tabular-nums; }
+.iconbtn { pointer-events: auto; width: 44px; height: 44px; border: 0; color: var(--text); font-size: 15px; font-weight: 800; letter-spacing: 1px; }
+.stat { position: absolute; left: 10px; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 9px 13px; display: flex; gap: 16px; align-items: flex-end; }
+.stat b { display: block; font-size: 11.5px; color: var(--dim); font-weight: 600; margin-bottom: 1px; }
+.stat span { font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stat .next { min-width: 130px; } .stat .next span { font-size: 15px; display: block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.stat .next .bar { margin-top: 5px; height: 4px; }
+#dashBtn { pointer-events: auto; position: absolute; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); width: 80px; height: 80px; border-radius: 50%; border: 0;
+  font-weight: 750; font-size: 14px; letter-spacing: .04em; background: conic-gradient(var(--accent) var(--c, 0%), rgba(255,255,255,0.14) 0); padding: 4px; }
+#dashBtn .inner { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--panel-solid); color: var(--text); }
+#dashBtn.ready .inner { background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 18px rgba(255,179,92,0.55); }
+body:not(.touch) #dashBtn { width: 64px; height: 64px; font-size: 12px; }
+#toasts { position: fixed; top: calc(94px + env(safe-area-inset-top)); left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 12; }
+.toast { padding: 9px 14px; font-weight: 600; font-size: 15px; max-width: 88vw; text-align: center; animation: pop .22s ease-out; }
+.toast.good::before, .toast.bad::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; vertical-align: 2px; background: var(--good); }
+.toast.bad::before { background: var(--bad); }
+.toast.out { animation: fade .4s forwards; }
+@keyframes pop { from { transform: translateY(-4px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade { to { transform: translateY(-6px); opacity: 0; } }
+#tip { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(112px + env(safe-area-inset-bottom)); width: min(460px, 92vw); padding: 12px 12px 12px 14px; font-weight: 500; font-size: 15px; line-height: 1.4; z-index: 13; display: flex; gap: 12px; align-items: center;
+  background: rgba(20,18,16,0.88); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-radius: var(--hr); box-shadow: inset 0 0 0 1px var(--line), 0 10px 30px rgba(0,0,0,0.35); border-left: 3px solid var(--accent); }
+#tip button { border: 0; background: var(--accent); color: var(--accent-ink); border-radius: 9px; padding: 9px 13px; font-weight: 700; flex: none; min-height: 40px; }
+#joy { position: fixed; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.45); background: rgba(0,0,0,0.12); z-index: 11; pointer-events: none; display: none; }
+#joy .knob { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,0.8); transform: translate(-50%,-50%); }
+
+.result .stars { font-size: 40px; letter-spacing: 6px; color: var(--star); text-align: center; margin: 4px 0; }
+.result .stars .off { color: rgba(255,255,255,0.16); }
+.result .line { text-align: center; font-size: 18px; font-weight: 600; margin: 6px 0 14px; line-height: 1.35; }
+.result .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; margin-bottom: 14px; }
+.result .grid div { background: rgba(255,255,255,0.05); box-shadow: inset 0 0 0 1px var(--line); border-radius: 10px; padding: 8px 4px; }
+.result .grid b { display: block; font-size: 12px; color: var(--dim); font-weight: 600; }
+.result .grid span { font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.badge { display: block; text-align: center; color: var(--accent); box-shadow: inset 0 0 0 1px rgba(255,179,92,0.5); background: rgba(255,179,92,0.1); border-radius: 10px; padding: 8px; font-weight: 700; margin-bottom: 12px; }
+.loading { position: fixed; inset: 0; display: grid; place-items: center; z-index: 30; background: var(--ink); font-weight: 700; font-size: 20px; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="top">
+    <div class="goalbox glass"><div class="g" id="goalText"></div><div class="bar"><i id="goalBar"></i></div><div class="pl" id="goalLabel"></div></div>
+    <div class="tr"><div class="timer glass" id="timer">0:00</div><button class="iconbtn glass" id="pauseBtn" aria-label="Pause">II</button></div>
+  </div>
+  <div class="stat glass"><div><b>Size</b><span id="sizeVal">1.0 m</span></div><div><b>Pull</b><span id="pullVal">5</span></div><div class="next" id="nextBox"><b>Grow to swallow</b><span id="nextVal">–</span><div class="bar"><i id="nextBar"></i></div></div></div>
+  <button id="dashBtn" aria-label="Dash"><div class="inner">DASH</div></button>
+</div>
+<div id="toasts"></div>
+<div id="tip" class="hidden"><div id="tipText"></div><button id="tipOk">Got it</button></div>
+<div id="joy"><div class="knob"></div></div>
+
+<!-- title -->
+<div class="screen" id="scrTitle">
+  <div class="hole-art"><i class="crumb"></i><i class="crumb b"></i><i class="crumb c"></i></div>
+  <div class="logo"><span class="big">THIS SUCKS</span><span class="sub">A Black Hole Story</span></div>
+  <div class="menu">
+    <button class="btn" id="goTutorial">Tutorial levels</button>
+    <button class="btn alt" id="goExpedition">Expedition</button>
+    <button class="btn ghost small" id="goSettings">Settings</button>
+  </div>
+  <p class="hint">Swallow anything smaller than you. Grow. Repeat.</p>
+</div>
+
+<!-- tutorials -->
+<div class="screen hidden" id="scrTutorials">
+  <h2>Tutorial levels</h2>
+  <div class="card" id="tutList"></div>
+  <div class="row"><button class="btn ghost small" data-back>Back</button></div>
+</div>
+
+<!-- expedition -->
+<div class="screen hidden" id="scrExpedition">
+  <h2>Expedition</h2>
+  <p class="hint">A new map every seed. Share a seed and a friend gets the same map.</p>
+  <div class="card">
+    <div class="field"><label>Theme</label><div class="chips" id="chTheme"></div></div>
+    <div class="field"><label>Goal</label><div class="chips" id="chGoal"></div></div>
+    <div class="field"><label>Map size</label><div class="chips" id="chSize"></div></div>
+    <div class="field"><label>Seed</label><div class="seedrow"><input id="seedIn" maxlength="24" autocomplete="off" spellcheck="false"><button class="btn ghost small" id="seedDice" aria-label="New seed">Shuffle</button></div></div>
+  </div>
+  <div class="row"><button class="btn ghost small" data-back>Back</button><button class="btn" id="expStart">Start</button></div>
+</div>
+
+<!-- settings -->
+<div class="screen hidden" id="scrSettings">
+  <h2>Settings</h2>
+  <div class="card">
+    <div class="field"><label>Graphics</label><div class="chips" id="chQuality"></div></div>
+    <div class="field"><label>Sound</label><div class="chips" id="chSound"></div></div>
+    <div class="field"><label>Progress</label><button class="chip" id="resetProg">Reset stars</button></div>
+    <p class="hint" style="text-align:left">Keyboard: WASD or arrows to move, Space to dash, Esc to pause. Mouse: hold to steer, right-click to dash. Touch: drag anywhere.</p>
+  </div>
+  <div class="row"><button class="btn ghost small" data-back>Back</button></div>
+</div>
+
+<!-- pause -->
+<div class="screen overlay hidden" id="scrPause">
+  <h2>Paused</h2>
+  <div class="menu">
+    <button class="btn" id="pResume">Resume</button>
+    <button class="btn alt" id="pRestart">Restart level</button>
+    <button class="btn ghost" id="pQuit">Quit to menu</button>
+  </div>
+</div>
+
+<!-- stuck -->
+<div class="screen overlay hidden" id="scrStuck">
+  <div class="card" style="text-align:center">
+    <h2>Hmm.</h2>
+    <p class="line" id="stuckText" style="font-size:19px;font-weight:800;margin:8px 0 6px"></p>
+    <p class="hint" style="margin:0 auto 14px">Something you needed may be gone. You can restart, or keep playing and try something unexpected.</p>
+    <div class="menu" style="margin:0 auto">
+      <button class="btn" id="sRestart">Restart</button>
+      <button class="btn alt" id="sKeep">Keep sucking</button>
+      <button class="btn ghost small" id="sQuit">Quit</button>
+    </div>
+  </div>
+</div>
+
+<!-- result -->
+<div class="screen overlay hidden" id="scrResult">
+  <div class="card result">
+    <h2 id="resTitle" style="text-align:center"></h2>
+    <div class="stars" id="resStars"></div>
+    <div class="line" id="resLine"></div>
+    <div class="badge hidden" id="resCreative">Creative solution</div>
+    <div class="grid"><div><b>Time</b><span id="resTime"></span></div><div><b>Eaten</b><span id="resEaten"></span></div><div><b>Size</b><span id="resSize"></span></div></div>
+    <div class="menu" style="margin:0 auto">
+      <button class="btn" id="rNext">Next</button>
+      <button class="btn alt" id="rRetry">Retry</button>
+      <button class="btn ghost small" id="rMenu">Menu</button>
+    </div>
+  </div>
+</div>
+
+<div class="loading" id="loading">Loading…</div>
+<script>/*BUNDLE*/</script>
+</body>
+</html>
