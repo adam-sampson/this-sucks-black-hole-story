@@ -373,7 +373,7 @@ export function generate(opts) {
       for (const it of v.build(rng)) {
         const [x, z] = rot(it.x, it.z);
         if (!inMap(x, z, 0.4) || !K[it.k]) continue;
-        const extra = { yaw: (it.yaw ?? rng.range(0, Math.PI * 2)) + sy, s: it.s ?? 1, mobileOff: !!it.mobileOff };
+        const extra = { yaw: (it.yaw ?? rng.range(0, Math.PI * 2)) + sy, s: it.s ?? 1, mobileOff: !!it.mobileOff, scene: v.id };
         if (it.home) { const [hx, hz] = rot(it.homeX ?? 0, it.homeZ ?? 0); extra.home = { x: hx, z: hz, r: it.home }; }
         addObj(it.k, x, z, extra);
       }
@@ -393,7 +393,7 @@ export function generate(opts) {
           const put = (kid, side) => {
             const x = px + nx * 2.3 * side, z = pz + nz * 2.3 * side;
             if (!inMap(x, z, 0.5) || !areaFree(x, z, 0.3, (tt) => tt === 0)) return false;
-            markArea(x, z, 0.4); addObj(kid, x, z, { yaw: Math.atan2(-nz, nx) }); return true;
+            markArea(x, z, 0.4); addObj(kid, x, z, { yaw: Math.atan2(-nz, nx), scene: 'trail' }); return true;
           };
           if (!signed && inMap(px, pz, 2)) signed = put(T.trail.sign, -1);
           if (acc >= T.trail.postGap) { acc = 0; put(T.trail.post, 1); }

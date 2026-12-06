@@ -15,3 +15,14 @@ Files (in `src/`):
 Testing: `test/bot.js` is a bot that plays a level at high speed (`window.__runBot(seconds)`), loaded into the page with Playwright.
 
 The built game is committed at `dist/index.html` (open it in any browser), so it can also be hosted with GitHub Pages.
+
+## Quality report
+
+Run `./test/run.sh` (about 2 minutes). It builds the game, then runs:
+- `test/harness/static.mjs`: generator checks on 500 maps (beatable, size gaps, overlaps, reachability, scenes, empty patches, variety)
+- `test/harness/play.py`: the bot plays 67 levels (wins, first swallow, dead time, plateaus, level length, rival stats)
+- `test/harness/tech.py`: frame budget, memory, console errors, inputs, screen sizes, saves, label overlap, stuck/creative scripts
+- `test/harness/look.py`: object gallery screenshots and a theme grid
+- `test/harness/report.py`: combines everything into `test/out/report.html`
+
+`dist/gallery.html` shows every model alone, for spotting unclear shapes.

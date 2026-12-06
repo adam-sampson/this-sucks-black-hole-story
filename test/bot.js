@@ -105,8 +105,12 @@ window.__runBot = (maxTime = 900, dt = 1 / 30) => {
   const marks = [];
   let next = 30, lastGrow = 0, lastR = P.r, stall = null;
   let lastEatN = 0, lastEatT = 0, maxGap = 0, firstEat = null, t80 = null; const gaps = [];
+  let maxNoGrow = 0, chases = 0, prevMode = null, outgrowT = null, stuckCount = 0;
+  const origStuck = g.ui.showStuck; g.ui.showStuck = () => { stuckFlag = true; stuckCount++; };
   while (g.running && g.time < maxTime) {
     g.update(dt);
+    maxNoGrow = Math.max(maxNoGrow, g.time - lastGrow);
+    if (g.rival) { if (g.rival.mode === 'chase' && prevMode !== 'chase') chases++; prevMode = g.rival.mode; if (outgrowT === null && P.r * 0.9 > g.rival.r) outgrowT = g.time; }
     if (P.r > lastR + 0.001) { lastR = P.r; lastGrow = g.time; }
     if (g.stats.eatenCount > lastEatN) { const gap = g.time - lastEatT; if (lastEatN > 0) { maxGap = Math.max(maxGap, gap); gaps.push(gap); } if (firstEat === null) firstEat = g.time; lastEatN = g.stats.eatenCount; lastEatT = g.time; }
     if (!stall && g.time - lastGrow > 40) {
@@ -118,5 +122,5 @@ window.__runBot = (maxTime = 900, dt = 1 / 30) => {
     if (g.paused) g.paused = false;
     if (g.time >= next) { marks.push([Math.round(g.time), +(P.r * 2).toFixed(1), Math.round(100 * g.stats.eatenValue / g.totalValue)]); next += 60; }
   }
-  return { goal: g.level.goal, theme: g.level.theme, W: g.W, won: g.result?.win ?? null, time: Math.round(g.time), size: +(P.r * 2).toFixed(1), eaten: Math.round(100 * g.stats.eatenValue / g.totalValue), stuck: stuckFlag, creative: g.result?.creative, marks, stall, firstEat: firstEat && +firstEat.toFixed(1), maxGap: +maxGap.toFixed(1), gapsOver8: gaps.filter(x => x > 8).length, eats: g.stats.eatenCount };
+  return { goal: g.level.goal, theme: g.level.theme, W: g.W, won: g.result?.win ?? null, time: Math.round(g.time), size: +(P.r * 2).toFixed(1), eaten: Math.round(100 * g.stats.eatenValue / g.totalValue), stuck: stuckFlag, creative: g.result?.creative, marks, stall, firstEat: firstEat && +firstEat.toFixed(1), maxGap: +maxGap.toFixed(1), gapsOver8: gaps.filter(x => x > 8).length, eats: g.stats.eatenCount, maxNoGrow: +maxNoGrow.toFixed(1), chases, outgrowT: outgrowT && Math.round(outgrowT), stuckCount, lostToRival: g.result && !g.result.win };
 };
