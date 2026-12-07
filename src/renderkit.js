@@ -12,12 +12,12 @@ export function partGeometry(part) {
   let g;
   switch (part.s) {
     case 'box': g = new THREE.BoxGeometry(d[0], d[1], d[2]); break;
-    case 'cyl': g = new THREE.CylinderGeometry(d[0], d[1], d[2], d[3] || 10); break;
+    case 'cyl': g = new THREE.CylinderGeometry(d[0], d[1], d[2], Math.min(d[3] || 10, Math.max(d[0], d[1]) < 0.15 ? 6 : Math.max(d[0], d[1]) < 0.5 ? 10 : 24)); break;
     case 'cone': g = new THREE.ConeGeometry(d[0], d[1], d[2] || 10); break;
-    case 'sph': g = new THREE.SphereGeometry(d[0], 12, 8); break;
+    case 'sph': g = (!d[1] && d[0] < 0.06) ? new THREE.IcosahedronGeometry(d[0], 0) : d[1] ? new THREE.SphereGeometry(d[0], d[1], d[2] || 4) : (part.k && Math.min(...part.k) < 0.15) ? new THREE.SphereGeometry(d[0], 8, 4) : d[0] < 0.12 ? new THREE.SphereGeometry(d[0], 6, 4) : d[0] < 0.4 ? new THREE.SphereGeometry(d[0], 9, 6) : new THREE.SphereGeometry(d[0], 12, 8); break;
     case 'ico': g = new THREE.IcosahedronGeometry(d[0], 0); break;
-    case 'dome': g = new THREE.SphereGeometry(d[0], 16, 8, 0, Math.PI * 2, 0, Math.PI / 2); break;
-    case 'torus': g = new THREE.TorusGeometry(d[0], d[1], 6, 24); break;
+    case 'dome': g = d[0] < 0.3 ? new THREE.SphereGeometry(d[0], 8, 3, 0, Math.PI * 2, 0, Math.PI / 2) : d[0] < 0.5 ? new THREE.SphereGeometry(d[0], 10, 4, 0, Math.PI * 2, 0, Math.PI / 2) : new THREE.SphereGeometry(d[0], 16, 8, 0, Math.PI * 2, 0, Math.PI / 2); break;
+    case 'torus': g = d[0] < 0.5 ? new THREE.TorusGeometry(d[0], d[1], 4, 12) : new THREE.TorusGeometry(d[0], d[1], 6, 24); break;
     case 'plane': g = new THREE.PlaneGeometry(d[0], d[1], 1, 1); break;
     case 'gable': { // triangular roof: width x, apex height y, length z
       const sh = new THREE.Shape(); sh.moveTo(-d[0] / 2, 0); sh.lineTo(d[0] / 2, 0); sh.lineTo(0, d[1]); sh.closePath();

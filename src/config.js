@@ -4,7 +4,9 @@
 export const CFG = {
   // Hole
   startRadius: 0.5,
-  growK: 0.2,          // how much of an eaten object's value turns into hole area
+  growK: 0.2,
+  growMapExp: 0.65,     // bigger maps grow a little slower per object
+  growFalloff: 0.15,   // growth halves once the hole radius reaches 15% of the map width          // how much of an eaten object's value turns into hole area
   fitRatio: 0.9,        // object fits if its size < 90% of the hole radius
   reachMul: 2.5,        // pull reach = radius * reachMul + reachAdd
   reachAdd: 0.8,
@@ -39,11 +41,11 @@ export const CFG = {
 
   // Rival hole
   rivalStartR: 1.4,
-  rivalSpeedMul: 0.76,
+  rivalSpeedMul: 0.72,
   rivalFleeMul: 0.93,
   rivalGrowK: 0.12,
   rivalChaseRange: 16,
-  rivalGrace: 35,       // seconds before the rival starts hunting you
+  rivalGrace: 45,       // seconds before the rival starts hunting you
 
   // Goals and scoring
   devourTarget: 0.7,
@@ -61,3 +63,10 @@ export const CFG = {
 // Pull number shown to the player, and used for lever ratings.
 export const pullOf = (r) => Math.max(1, Math.round(r * 10));
 export const reachOf = (r) => r * CFG.reachMul + CFG.reachAdd;
+
+// Growth from one swallowed object. Growth slows as the hole gets big relative
+// to the map, and bigger maps grow a little slower overall, so large maps last
+// longer and the hole doesn't snowball to the size of the whole map.
+export function growGain(v, r, W, k = CFG.growK) {
+  return k * Math.pow(85 / W, CFG.growMapExp) * v / (1 + r / (CFG.growFalloff * W));
+}

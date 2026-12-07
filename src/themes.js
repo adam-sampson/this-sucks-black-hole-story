@@ -134,7 +134,7 @@ const NATURE = {
     { id: 'cabin', name: 'cabin', tier: 3, r: 2.8, h: 4.2, place: 'any', weight: 2, parts: [
       { s: 'box', d: [4.5, 2.6, 3.6], p: [0, 1.3, 0], c: 0x8a5a33 }, { s: 'cone', d: [3.3, 1.5, 4], p: [0, 3.35, 0], r: [0, PI / 4, 0], k: [1.3, 1, 1], c: 0x5a3a22 },
       { s: 'box', d: [0.5, 1.2, 0.5], p: [1.2, 3.6, 0.6], c: 0x777777 }] },
-    { id: 'bear', name: 'bear', tier: 3, r: 1.6, h: 1.8, place: 'any', weight: 1, mobile: { speed: 2.2, flee: true }, parts: [
+    { id: 'bear', name: 'bear', tier: 3, r: 1.6, h: 1.8, place: 'any', weight: 2, mobile: { speed: 2.2, flee: true }, parts: [
       { s: 'box', d: [2.2, 1.1, 1.1], p: [0, 0.95, 0], c: 0x5a3a22 }, { s: 'box', d: [0.7, 0.6, 0.6], p: [1.25, 1.25, 0], c: 0x5a3a22 },
       { s: 'box', d: [1.9, 0.45, 0.9], p: [0, 0.22, 0], c: 0x4a2e1a }] },
     // tier 4
@@ -165,8 +165,8 @@ const GARDEN = {
       { s: 'ico', d: [0.1], p: [0, 0.07, 0], c: '$' }] },
     { id: 'crumb', name: 'crumb', tier: 0, r: 0.15, h: 0.15, place: 'cluster', weight: 4, colors: [0xd9a55a, 0xc58a3e, 0xf0c47a], parts: [
       { s: 'box', d: [0.26, 0.15, 0.2], p: [0, 0.075, 0], r: [0, 0.4, 0], c: '$' }] },
-    { id: 'ant', name: 'ant', tier: 0, r: 0.18, h: 0.16, place: 'cluster', weight: 5, mobile: { speed: 1.8, flee: true }, colors: [0x2a1a12, 0xa0281e], parts: [
-      { s: 'sph', d: [0.07], p: [-0.11, 0.08, 0], c: '$' }, { s: 'sph', d: [0.05], p: [0, 0.08, 0], c: '$' }, { s: 'sph', d: [0.065], p: [0.1, 0.09, 0], c: '$' },
+    { id: 'ant', name: 'ant', tier: 0, r: 0.18, h: 0.16, place: 'cluster', weight: 3, mobile: { speed: 1.8, flee: true }, colors: [0x2a1a12, 0xa0281e], parts: [
+      { s: 'ico', d: [0.07], p: [-0.11, 0.08, 0], c: '$' }, { s: 'ico', d: [0.05], p: [0, 0.08, 0], c: '$' }, { s: 'ico', d: [0.065], p: [0.1, 0.09, 0], c: '$' },
       { s: 'box', d: [0.04, 0.02, 0.3], p: [0, 0.03, 0], c: 0x1a100a }] },
     { id: 'seed', name: 'seed', tier: 0, r: 0.12, h: 0.1, place: 'any', weight: 2, parts: [
       { s: 'sph', d: [0.1], k: [1.5, 0.7, 1], p: [0, 0.06, 0], c: 0xc9a46a }] },
@@ -250,7 +250,7 @@ const ALIEN = {
       { s: 'cyl', d: [0.02, 0.02, 0.4, 4], p: [-0.25, 0.7, 0], c: 0x888888 }] },
     { id: 'antenna', name: 'antenna', tier: 1, r: 0.3, h: 2.2, place: 'any', weight: 2, parts: [
       { s: 'cyl', d: [0.04, 0.07, 2, 6], p: [0, 1, 0], c: 0x9aa0b0 }, { s: 'sph', d: [0.12], p: [0, 2.05, 0], c: 0xff4040, e: 1 }] },
-    { id: 'crate', name: 'cargo crate', tier: 1, r: 0.55, h: 0.9, place: 'any', weight: 3, colors: [0xff8c42, 0xe6e6ee, 0x58b0ff], parts: [
+    { id: 'cargo', name: 'cargo crate', tier: 1, r: 0.55, h: 0.9, place: 'any', weight: 3, colors: [0xff8c42, 0xe6e6ee, 0x58b0ff], parts: [
       { s: 'box', d: [0.9, 0.9, 0.9], p: [0, 0.45, 0], c: '$' }] },
     // tier 2
     { id: 'rover', name: 'rover', tier: 2, r: 1.3, h: 1.6, place: 'any', weight: 2, mobile: { speed: 2.2, flee: true }, parts: [
@@ -476,10 +476,10 @@ NATURE.trail = { post: 'post', lamp: 'lantern', sign: 'sign', postGap: 2.6, lamp
     { id: 'ladybug', name: 'ladybug', tier: 0, r: 0.22, h: 0.2, place: 'cluster', weight: 3, mobile: { speed: 0.6, flee: true }, colors: [0xd8281e, 0xe8701e], parts: [
       { s: 'dome', d: [0.2], k: [1.15, 0.8, 1], p: [0, 0, 0], c: '$' }, { s: 'sph', d: [0.08], p: [0.21, 0.06, 0], c: BLK },
       { s: 'box', d: [0.4, 0.012, 0.018], p: [-0.01, 0.162, 0], c: BLK },
-      { s: 'sph', d: [0.04], k: [1, 0.4, 1], p: [0.06, 0.145, 0.08], c: BLK }, { s: 'sph', d: [0.04], k: [1, 0.4, 1], p: [-0.08, 0.14, -0.08], c: BLK },
-      { s: 'sph', d: [0.04], k: [1, 0.4, 1], p: [0.07, 0.145, -0.09], c: BLK }, { s: 'sph', d: [0.04], k: [1, 0.4, 1], p: [-0.07, 0.14, 0.09], c: BLK }] },
+      { s: 'ico', d: [0.04], k: [1, 0.4, 1], p: [0.06, 0.145, 0.08], c: BLK }, { s: 'ico', d: [0.04], k: [1, 0.4, 1], p: [-0.08, 0.14, -0.08], c: BLK },
+      { s: 'ico', d: [0.04], k: [1, 0.4, 1], p: [0.07, 0.145, -0.09], c: BLK }, { s: 'ico', d: [0.04], k: [1, 0.4, 1], p: [-0.07, 0.14, 0.09], c: BLK }] },
     { id: 'daisy', name: 'daisy', tier: 0, r: 0.2, h: 0.5, place: 'cluster', weight: 3, parts: [
-      { s: 'cyl', d: [0.015, 0.015, 0.45, 4], p: [0, 0.22, 0], c: G }, { s: 'cyl', d: [0.17, 0.17, 0.02, 12], p: [0, 0.46, 0], c: 0xf8f6ee },
+      { s: 'cyl', d: [0.015, 0.015, 0.45, 4], p: [0, 0.22, 0], c: G }, { s: 'cyl', d: [0.17, 0.17, 0.02, 8], p: [0, 0.46, 0], c: 0xf8f6ee },
       { s: 'sph', d: [0.065], k: [1, 0.5, 1], p: [0, 0.48, 0], c: 0xf2c21b }] },
     // tier 1
     keep.gpebble, keep.berry, keep.clover,
@@ -524,7 +524,7 @@ NATURE.trail = { post: 'post', lamp: 'lantern', sign: 'sign', postGap: 2.6, lamp
       { s: 'sph', d: [0.08], k: [1, 0.3, 1], p: [0.1, 0.72, 0.5], r: [0.55, 0, 0], c: 0x1a1612 }, { s: 'sph', d: [0.08], k: [1, 0.3, 1], p: [0.1, 0.72, -0.5], r: [-0.55, 0, 0], c: 0x1a1612 }] },
     { id: 'fern', name: 'fern', tier: 2, r: 1.0, h: 0.9, place: 'cluster', weight: 3, parts: Array.from({ length: 6 }, (_, i) => {
       const a = (i / 6) * Math.PI * 2;
-      return { s: 'sph', d: [0.55], k: [1.7, 0.06, 0.32], p: [Math.cos(a) * 0.62, 0.32, -Math.sin(a) * 0.62], r: [0, a, 0.38], c: i % 2 ? 0x4f8a32 : 0x5f9a3a };
+      return { s: 'sph', d: [0.55, 8, 4], k: [1.7, 0.06, 0.32], p: [Math.cos(a) * 0.62, 0.32, -Math.sin(a) * 0.62], r: [0, a, 0.38], c: i % 2 ? 0x4f8a32 : 0x5f9a3a };
     }) },
     { id: 'brick', name: 'toy brick', tier: 2, r: 1.0, h: 0.85, place: 'any', weight: 2, colors: [0xd8281e, 0x2d5fa8, 0xf2c21b, 0x2e8b57], parts: [
       { s: 'box', d: [1.8, 0.65, 0.9], p: [0, 0.325, 0], c: '$' }, ...studs([-0.675, -0.225, 0.225, 0.675], [-0.225, 0.225], 0.72, 0.16, 0.15)] },
@@ -600,4 +600,62 @@ NATURE.trail = { post: 'post', lamp: 'lantern', sign: 'sign', postGap: 2.6, lamp
       ...[-3.5, 0, 3.5].map((x) => ({ k: 'sunflower', x, z: -1.5 + rng.range(-0.4, 0.4), yaw: 0 })),
       { k: 'fern', x: -1.8, z: 1.8 }, { k: 'fern', x: 1.8, z: 2 }, { k: 'tuft', x: 4.8, z: 1.2 }, { k: 'caterpillar', x: 0.4, z: 2.6, home: 2.5 }] },
   ];
+}
+
+// ============================================================================
+// In-between sizes (round 2): fill the biggest jumps between size tiers so the
+// next thing to eat is never too far away.
+// ============================================================================
+{
+  const w = (x, z, rr = 0.3, y = rr) => ({ s: 'cyl', d: [rr, rr, 0.2, 10], p: [x, y, z], r: [Math.PI / 2, 0, 0], c: 0x222222 });
+  CITY.kinds.push(
+    { id: 'hotdog', name: 'hot dog cart', tier: 1, r: 0.8, h: 1.9, place: 'walk', weight: 3, parts: [
+      { s: 'box', d: [1.4, 0.8, 0.8], p: [0, 0.75, 0], c: 0xe8e4dc }, { s: 'cyl', d: [0.95, 0.95, 0.05, 12], p: [0, 1.85, 0], c: 0xe8505b },
+      { s: 'cyl', d: [0.03, 0.03, 0.9, 4], p: [0, 1.4, 0], c: 0x888888 }, w(0.45, 0.42, 0.22), w(-0.45, 0.42, 0.22)] },
+    { id: 'busstop', name: 'bus shelter', tier: 2, r: 1.5, h: 2.5, place: 'walk', weight: 2, parts: [
+      { s: 'box', d: [3.6, 0.12, 1.4], p: [0, 2.4, 0], c: 0x3a3f48 }, { s: 'box', d: [3.4, 2.2, 0.06], p: [0, 1.2, -0.6], c: 0x9cc6e0 },
+      { s: 'box', d: [0.1, 2.3, 1.3], p: [-1.75, 1.15, 0], c: 0x3a3f48 }, { s: 'box', d: [0.1, 2.3, 1.3], p: [1.75, 1.15, 0], c: 0x3a3f48 },
+      { s: 'box', d: [2.4, 0.08, 0.4], p: [0, 0.5, -0.3], c: 0x9a6236 }] },
+    { id: 'van', name: 'delivery van', tier: 2, r: 1.9, h: 2.2, place: 'road', weight: 3, mobile: { speed: 3.4, road: true }, colors: [0xf5f5f5, 0x3c8dde, 0xe8505b, 0x52b06a], parts: [
+      { s: 'box', d: [3.6, 1.6, 1.6], p: [0, 1.1, 0], c: '$' }, { s: 'box', d: [0.9, 0.7, 1.62], p: [1.3, 1.5, 0], c: 0xcfe3f0 },
+      { s: 'box', d: [2.2, 0.35, 1.62], p: [-0.5, 1.2, 0], c: 0xf2b134 }, w(1.2, 0.75), w(1.2, -0.75), w(-1.2, 0.75), w(-1.2, -0.75)] },
+    { id: 'fountain', name: 'fountain', tier: 3, r: 2.1, h: 2.4, place: 'block', weight: 2, parts: [
+      { s: 'cyl', d: [2.0, 2.15, 0.6, 18], p: [0, 0.3, 0], c: 0xb9b4a8 }, { s: 'cyl', d: [1.82, 1.82, 0.06, 18], p: [0, 0.58, 0], c: 0x6fb8e0 },
+      { s: 'cyl', d: [0.25, 0.32, 1.5, 10], p: [0, 1.0, 0], c: 0xb9b4a8 }, { s: 'cyl', d: [0.85, 0.4, 0.3, 14], p: [0, 1.75, 0], c: 0xb9b4a8 },
+      { s: 'cone', d: [0.35, 0.6, 8], p: [0, 2.2, 0], c: 0x9fd4f0 }] },
+    { id: 'townhouse', name: 'townhouse', tier: 3, r: 3.6, h: 7, place: 'block', weight: 2, colors: [0xc0705a, 0xd8c3a5, 0x8fa8b8, 0xb89a7a], parts: [
+      { s: 'box', d: [4.6, 6.4, 5], p: [0, 3.2, 0], c: '$' }, { s: 'box', d: [4.64, 0.8, 5.04], p: [0, 2.2, 0], c: 0x9cc6e0 },
+      { s: 'box', d: [4.64, 0.8, 5.04], p: [0, 4.6, 0], c: 0x9cc6e0 }, { s: 'box', d: [4.9, 0.4, 5.3], p: [0, 6.6, 0], c: 0x555555 },
+      { s: 'box', d: [1.0, 1.6, 0.1], p: [0, 0.8, 2.52], c: 0x5a3a22 }, { s: 'box', d: [1.4, 0.15, 0.8], p: [0, 1.7, 2.8], c: 0x555555 }] },
+  );
+  NATURE.kinds.push(
+    { id: 'well', name: 'stone well', tier: 2, r: 1.5, h: 2.6, place: 'any', weight: 2, parts: [
+      { s: 'cyl', d: [1.1, 1.2, 0.9, 12], p: [0, 0.45, 0], c: 0x9a948a }, { s: 'cyl', d: [0.9, 0.9, 0.05, 12], p: [0, 0.88, 0], c: 0x2a4a6a },
+      { s: 'box', d: [0.12, 1.8, 0.12], p: [-1.0, 1.5, 0], c: 0x6e4a2a }, { s: 'box', d: [0.12, 1.8, 0.12], p: [1.0, 1.5, 0], c: 0x6e4a2a },
+      { s: 'gable', d: [2.6, 0.7, 1.4], p: [0, 2.3, 0], c: 0x5a4a3e }, { s: 'cyl', d: [0.12, 0.12, 0.25, 6], p: [0, 1.6, 0], c: 0x7a5a3a }] },
+    { id: 'youngoak', name: 'young oak', tier: 3, r: 2.0, h: 4.4, place: 'cluster', weight: 3, colors: [0x4f9d43, 0x5fae4f, 0x3f8a3a], parts: [
+      { s: 'cyl', d: [0.25, 0.35, 1.9, 7], p: [0, 0.95, 0], c: 0x6e4a2a }, { s: 'ico', d: [1.6], p: [0, 2.9, 0], c: '$' }, { s: 'ico', d: [1.0], p: [0.8, 3.5, 0.3], c: '$' }] },
+    { id: 'willow', name: 'willow tree', tier: 3, r: 3.5, h: 7.5, place: 'cluster', weight: 3, parts: [
+      { s: 'cyl', d: [0.55, 0.8, 3.6, 8], p: [0, 1.8, 0], c: 0x6e4a2a }, { s: 'ico', d: [3.0], k: [1, 0.7, 1], p: [0, 5.0, 0], c: 0x7aa04a },
+      ...[0, 1, 2, 3, 4, 5].map((i) => { const a = (i / 6) * Math.PI * 2; return { s: 'cone', d: [0.75, 3.2, 6], p: [Math.cos(a) * 2.4, 3.3, Math.sin(a) * 2.4], r: [Math.PI, 0, 0], c: 0x6a9a42 }; })] },
+  );
+  GARDEN.kinds.push(
+    { id: 'baseball', name: 'baseball', tier: 3, r: 3.2, h: 6.4, place: 'any', weight: 2, parts: [
+      { s: 'sph', d: [3.2], p: [0, 3.0, 0], c: 0xf2efe6 }, { s: 'torus', d: [2.95, 0.09], p: [0.9, 3.0, 0], r: [0, Math.PI / 2 - 0.35, 0], c: 0xd0342a },
+      { s: 'torus', d: [2.95, 0.09], p: [-0.9, 3.0, 0], r: [0, Math.PI / 2 + 0.35, 0], c: 0xd0342a }] },
+  );
+  ALIEN.kinds.push(
+    { id: 'solar', name: 'solar array', tier: 2, r: 1.6, h: 1.6, place: 'any', weight: 3, parts: [
+      { s: 'cyl', d: [0.08, 0.1, 1.0, 6], p: [0, 0.5, 0], c: 0x9aa0b0 }, { s: 'box', d: [3.0, 0.08, 1.6], p: [0, 1.15, 0], r: [0.5, 0, 0], c: 0x2a4ab0, e: 1 },
+      { s: 'box', d: [3.06, 0.05, 0.06], p: [0, 1.2, 0.05], r: [0.5, 0, 0], c: 0xc8ccd8 }] },
+    { id: 'radar', name: 'radar tower', tier: 3, r: 3.4, h: 7, place: 'any', weight: 2, parts: [
+      { s: 'cyl', d: [1.2, 1.6, 3, 8], p: [0, 1.5, 0], c: 0xb0b4c0 }, { s: 'cyl', d: [0.4, 0.5, 2.2, 8], p: [0, 4.1, 0], c: 0x9aa0b0 },
+      { s: 'cyl', d: [3.2, 0.6, 0.9, 16], p: [0, 5.6, 0], r: [0.6, 0, 0], c: 0xf0f0f5 }, { s: 'sph', d: [0.3], p: [0, 6.6, 0.6], c: 0xff4040, e: 1 }] },
+    { id: 'drone', name: 'probe drone', tier: 1, r: 0.8, h: 1.2, place: 'any', weight: 3, mobile: { speed: 1.8, flee: true }, parts: [
+      { s: 'sph', d: [0.38], p: [0, 0.75, 0], c: 0xd0d4e0 }, { s: 'torus', d: [0.62, 0.06], p: [0, 0.75, 0], r: [Math.PI / 2, 0, 0], c: 0x8a8ea0 },
+      { s: 'sph', d: [0.12], p: [0.33, 0.8, 0], c: 0xff4040, e: 1 }, { s: 'cyl', d: [0.03, 0.03, 0.5, 4], p: [0, 0.35, 0], c: 0x8a8ea0 }] },
+    { id: 'cargostack', name: 'cargo stack', tier: 3, r: 2.3, h: 4, place: 'any', weight: 3, colors: [0xff8c42, 0xe6e6ee, 0x58b0ff], parts: [
+      { s: 'box', d: [2.3, 1.4, 2.3], p: [0, 0.7, 0], c: '$' }, { s: 'box', d: [2.0, 1.3, 2.0], p: [0.1, 2.05, 0], r: [0, 0.35, 0], c: 0xe6e6ee },
+      { s: 'box', d: [1.7, 1.2, 1.7], p: [-0.1, 3.3, 0.1], r: [0, 0.8, 0], c: '$' }] },
+  );
 }

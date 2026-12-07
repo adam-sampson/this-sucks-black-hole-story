@@ -2,13 +2,27 @@
 // GAME — one running level: scene, hole, physics, goals, rival, gates.
 // ============================================================================
 import * as THREE from 'three';
-import { CFG, pullOf, reachOf } from './config.js';
+import { CFG, pullOf, reachOf, growGain } from './config.js';
 import { THEMES, TIER_WEIGHT } from './themes.js';
 import { fitROf, valueOf } from './gen.js';
 import { partGeometry, patchHoleMaterial, holeUniforms, HoleVisual, makeLabel, groundTexture, MAX_HOLES, plasmaMaterial } from './renderkit.js';
 import * as SFX from './audio.js';
 import { line } from './messages.js';
 import { style, grade } from './style.js';
+
+// Merge several part geometries (each already carrying its own transform) into one.
+function mergeParts(parts) {
+  const gs = parts.map((p) => { const g = partGeometry(p); const ng = g.index ? g.toNonIndexed() : g; return ng; });
+  let n = 0; for (const g of gs) n += g.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+  let o = 0;
+  for (const g of gs) { pos.set(g.attributes.position.array, o * 3); if (g.attributes.normal) nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; g.dispose(); }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.computeBoundingSphere();
+  return out;
+}
 
 const CELL = 6;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -82,13 +96,22 @@ export class Game {
     for (const [kid, n] of Object.entries(counts)) {
       const k = K[kid];
       const km = { kind: k, parts: [], dirty: false, n: 0 };
+      // parts that share a material are merged into one mesh: fewer draw calls, same look
+      const groups = new Map();
       for (const part of k.parts) {
+        const key = part.fx ? `fx${groups.size}` : `${part.c}|${part.e ? 1 : 0}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(part);
+      }
+      for (const parts of groups.values()) {
+        const part = parts[0];
         const col = part.c === '$' ? new THREE.Color(0xffffff) : grade(part.c);
         const mat = track(part.fx === 'plasma' ? plasmaMaterial(part.c, this.fxTime) : new THREE.MeshStandardMaterial({
           color: col, flatShading: true, roughness: 0.78, metalness: 0,
           emissive: part.e ? col.clone() : new THREE.Color(0), emissiveIntensity: part.e ? 0.7 : 0,
         }));
-        const mesh = new THREE.InstancedMesh(partGeometry(part), mat, n);
+        const geo = parts.length === 1 ? partGeometry(part) : mergeParts(parts);
+        const mesh = new THREE.InstancedMesh(geo, mat, n);
         mesh.castShadow = !part.fx; mesh.receiveShadow = !part.fx;
         mesh.frustumCulled = false;
         mesh.userData.vary = part.c === '$';
@@ -324,6 +347,7 @@ export class Game {
     this.checkTips();
 
     this.updateCamera(dt);
+    this.updatePointers();
     this.updateHoleUniforms();
     this.flush();
     this.hudTimer -= dt;
@@ -411,7 +435,7 @@ export class Game {
     this.gridRemove(o); this.anim.delete(o);
     this.falling.push(o);
     if (o.locked) { const pl = this.plates.find((p) => p.crate === o); if (pl) { pl.crate = null; } o.locked = false; }
-    const grow = (isPlayer ? CFG.growK : CFG.rivalGrowK) * o.v;
+    const grow = growGain(o.v, h.r, this.W, isPlayer ? CFG.growK : CFG.rivalGrowK);
     const before = h.r;
     h.r = Math.sqrt(h.r * h.r + grow);
     if (!isPlayer) return;
@@ -570,7 +594,9 @@ export class Game {
       }
       tx = R.tx; tz = R.tz;
     }
-    const sp = Math.min(CFG.maxSpeed, CFG.baseSpeed + R.r * CFG.speedPerR) * mul * (this.inWater(R.x, R.z) ? 0.55 : 1);
+    let sp = Math.min(CFG.maxSpeed, CFG.baseSpeed + R.r * CFG.speedPerR) * mul * (this.inWater(R.x, R.z) ? 0.55 : 1);
+    // a chase can always be outrun in the open: never faster than 90% of your top speed (dash escapes easily)
+    if (R.mode === 'chase') sp = Math.min(sp, 0.9 * Math.min(CFG.maxSpeed, CFG.baseSpeed + P.r * CFG.speedPerR));
     const ex = tx - R.x, ez = tz - R.z, em = Math.hypot(ex, ez) || 1;
     const k = 1 - Math.exp(-4 * dt);
     R.vx += ((ex / em) * sp - R.vx) * k; R.vz += ((ez / em) * sp - R.vz) * k;
@@ -716,7 +742,7 @@ export class Game {
     const L = this.level;
     switch (L.goal) {
       case 'devour': return `Devour ${Math.round(L.devourTarget * 100)}% of ${this.T.place}`;
-      case 'biggame': return `Swallow the ${this.T.landmark.name}`;
+      case 'biggame': { const n = this.T.landmark.name; return `Swallow ${/^the /i.test(n) ? n : "the " + n}`; }
       case 'breach': return 'Open the vault and get inside';
       case 'predator': return `Survive the ${this.T.rival.name.toLowerCase()}, then eat it`;
     }
@@ -794,7 +820,7 @@ export class Game {
     for (const o of this.sortedForCheck) {
       if (o.state >= 2 || !o.active || o.landmark) continue;
       if (o.fit >= CFG.fitRatio * Math.sqrt(r2)) break;
-      r2 += CFG.growK * o.v;
+      r2 += growGain(o.v, Math.sqrt(r2), this.W);
       if (!o.wall && !o.crate) gain += o.v;
     }
     const maxR = Math.sqrt(r2), maxPull = pullOf(maxR);
@@ -857,6 +883,42 @@ export class Game {
     return { next: '', nextP: 1 };
   }
 
+  // ------------------------------------------------- off-screen pointers ---
+  // Edge arrows toward things that matter for the goal when they are off screen.
+  pointerTargets() {
+    const out = [], L = this.level, P = this.player;
+    if (L.goal === 'biggame' && this.landmark && this.landmark.state < 2) out.push({ x: this.landmark.x, z: this.landmark.z, t: 'goal' });
+    const vd = L.doors && L.doors.vault;
+    if (vd && !vd.open) {
+      if (this.beacon) out.push({ x: this.beacon.x, z: this.beacon.z, t: 'goal' });
+      for (const lv of this.levers) if (lv.def.group === 'vault' && !lv.open) out.push({ x: lv.def.x, z: lv.def.z, t: 'switch' });
+      for (const pl of this.plates) if (pl.def.group === 'vault' && !pl.pressed) out.push({ x: pl.def.x, z: pl.def.z, t: 'switch' });
+    }
+    const R = this.rival;
+    if (R && R.alive) {
+      const d = Math.hypot(R.x - P.x, R.z - P.z);
+      if (L.goal === 'predator' || d < 34) out.push({ x: R.x, z: R.z, t: R.r * CFG.fitRatio >= P.r ? 'danger' : P.r * CFG.fitRatio >= R.r ? 'prey' : 'rival' });
+    }
+    return out;
+  }
+  updatePointers() {
+    if (!this.ui.setPointers) return;
+    const list = [], v = this._pv || (this._pv = new THREE.Vector3());
+    const w = innerWidth, h = innerHeight, m = 34, top = 118, bot = h - 34;
+    for (const tg of this.pointerTargets()) {
+      v.set(tg.x, 0.5, tg.z).project(this.camera);
+      let sx = (v.x * 0.5 + 0.5) * w, sy = (-v.y * 0.5 + 0.5) * h;
+      const behind = v.z > 1;
+      if (!behind && sx > m && sx < w - m && sy > top && sy < bot) continue; // on screen: no arrow
+      if (behind) { sx = w - sx; sy = h - sy; }
+      // push the point onto the screen-edge rectangle along the ray from centre
+      const cx = w / 2, cy = (top + bot) / 2, dx = sx - cx, dy = sy - cy;
+      const k = Math.min(Math.abs((dx > 0 ? w - m - cx : m - cx) / (dx || 1e-6)), Math.abs((dy > 0 ? bot - cy : top - cy) / (dy || 1e-6)));
+      list.push({ x: cx + dx * k, y: cy + dy * k, a: Math.atan2(dy, dx), t: tg.t });
+    }
+    this.ui.setPointers(list);
+  }
+
   pushHud() {
     const P = this.player, pr = this.progress();
     this.ui.setHud({
@@ -915,7 +977,13 @@ export class Game {
     this.running = false;
     if (!this.scene) return;
     for (const d of this.disposables || []) d.dispose?.();
-    this.scene.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.isSprite) { o.material.map?.dispose(); o.material.dispose(); } });
+    // free every geometry and material in the level (a shared one is simply re-uploaded next time it is used)
+    this.scene.traverse((o) => {
+      if (o.isInstancedMesh) o.dispose();
+      if ((o.isMesh || o.isLine || o.isPoints) && o.geometry) o.geometry.dispose();
+      if (o.material && !o.isSprite) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map?.dispose(); m.dispose(); });
+      if (o.isSprite) { o.material.map?.dispose(); o.material.dispose(); }
+    });
     this.scene = null;
   }
 }

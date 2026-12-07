@@ -3,7 +3,7 @@
 // Steps: layout (roads/river) → goal pieces (vault, landmark, cages, rival)
 //        → props by size tier → food near the start → ratings → beatable check.
 // ============================================================================
-import { CFG, pullOf } from './config.js';
+import { CFG, pullOf, growGain } from './config.js';
 import { THEMES, sharedKinds, TIER_WEIGHT } from './themes.js';
 import { makeRng } from './rng.js';
 
@@ -23,7 +23,7 @@ export const valueOf = (k, s = 1) => {
 
 // Greedy growth: eat everything that fits, smallest first. Returns final radius
 // and a function giving the radius after a fraction of the edible value is eaten.
-export function growthCurve(items, r0, growK = CFG.growK) {
+export function growthCurve(items, r0, growK = CFG.growK, W = 85) {
   const sorted = items.slice().sort((a, b) => a.fit - b.fit);
   let r2 = r0 * r0;
   const pts = [[0, r0]];
@@ -31,7 +31,7 @@ export function growthCurve(items, r0, growK = CFG.growK) {
   const total = sorted.reduce((s, it) => s + it.v, 0) || 1;
   for (const it of sorted) {
     if (it.fit >= CFG.fitRatio * Math.sqrt(r2)) break;
-    r2 += growK * it.v;
+    r2 += growGain(it.v, Math.sqrt(r2), W, growK);
     eaten += it.v;
     pts.push([eaten / total, Math.sqrt(r2)]);
   }
@@ -49,6 +49,7 @@ export function generate(opts) {
   const rng = makeRng(`${opts.seed}|${opts.theme}|${goal}|${W}`);
   const kinds = [...T.kinds, ...sharedKinds(T)];
   const K = Object.fromEntries(kinds.map((k) => [k.id, k]));
+  if (Object.keys(K).length !== kinds.length) console.warn('duplicate kind ids in theme', T.id); // caught by the console test
   K[T.landmark.id] = T.landmark;
 
   const N = W * W;
@@ -169,6 +170,7 @@ export function generate(opts) {
 
   // ---- walls ---------------------------------------------------------------
   const SEG = 3.5;
+  const noFill = []; // enclosures: the empty-patch filler stays out
   // Enclosures are anti-gravity energy barriers: plasma panels between pylons.
   // The whole barrier powers down when its switch (inside) is pulled.
   const buildBox = (cx, cz, n, faceSide, groupId) => {
@@ -188,6 +190,7 @@ export function generate(opts) {
     }
     for (const [x, z] of pylons.values()) addObj('pylon', x, z, { yaw: 0, s: 1, group: groupId, pylon: true });
     markRect(cx - half - 1.5, cz - half - 1.5, cx + half + 1.5, cz + half + 1.5, 2);
+    noFill.push({ x0: cx - half - 2, z0: cz - half - 2, x1: cx + half + 2, z1: cz + half + 2 });
     const nrm = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[faceSide];
     return { nrm, face: { x: cx + nrm[0] * half, z: cz + nrm[1] * half }, L };
   };
@@ -239,7 +242,7 @@ export function generate(opts) {
       for (let t = 0; t < 300 && placed < 2; t++) {
         const a = Math.atan2(nz, nx) + rng.range(-1.1, 1.1), d = rng.range(9, 17); // on the open side of the gate
         const cx = px + Math.cos(a) * d, cz = pz + Math.sin(a) * d;
-        if (!inMap(cx, cz, 3) || !areaFree(cx, cz, 1.8, okAny)) continue;
+        if (!inMap(cx, cz, 7) || !areaFree(cx, cz, 1.8, okAny)) continue; // keep clear of the map edge so it can be dragged
         if (Math.hypot(cx - vx, cz - vz) < L / 2 + 3) continue;
         addObj('crate', cx, cz, { yaw: rng.range(0, 1.5), crate: true });
         markArea(cx, cz, 2.2, 2); placed++;
@@ -251,11 +254,18 @@ export function generate(opts) {
     // treasure inside
     const tKinds = T.kinds.filter((k) => k.tier === 1 || k.tier === 2);
     const lv0 = level.levers.find((l) => l.id === 'L0');
+    const loot = [];
     for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + rng.range(-0.2, 0.2), d = rng.range(2.2, L / 2 - 1.6);
-      const x = vx + Math.cos(a) * d, z = vz + Math.sin(a) * d;
-      if (lv0 && Math.hypot(x - lv0.x, z - lv0.z) < 1.8) continue;
-      addObj(rng.pick(tKinds).id, x, z, { s: rng.range(0.8, 1.0), treasure: true, mobileOff: true });
+      const k = rng.pick(tKinds), sc = rng.range(0.8, 1.0), fr = k.r * sc;
+      let x, z, ok = false;
+      for (let t = 0; t < 12 && !ok; t++) { // keep loot from clipping into each other
+        const a = (i / 9) * Math.PI * 2 + rng.range(-0.35, 0.35), d = rng.range(2.2, L / 2 - 1.2 - fr * 0.5);
+        x = vx + Math.cos(a) * d; z = vz + Math.sin(a) * d;
+        ok = !(lv0 && Math.hypot(x - lv0.x, z - lv0.z) < 1.8) && loot.every((q) => Math.hypot(q.x - x, q.z - z) > (q.r + fr) * 0.65);
+      }
+      if (!ok) continue;
+      loot.push({ x, z, r: fr });
+      addObj(k.id, x, z, { s: sc, treasure: true, mobileOff: true });
     }
   }
 
@@ -285,18 +295,27 @@ export function generate(opts) {
   for (let i = 0; i < cageCount; i++) {
     const spot = reserveSpot(16, 7, 300, avoidList);
     if (!spot) break;
-    const side = rng.pick(['n', 's', 'e', 'w']);
+    const side = sideFacing(spot.x, spot.z, W / 2, W / 2); // face the map centre so the switch is reachable
     const gid = `cage${i}`;
     const box = buildBox(spot.x, spot.z, 2, side, gid);
     const [nx, nz] = box.nrm;
-    const lx = spot.x + nx * 1.9, lz = spot.z + nz * 1.9;
+    const lx = spot.x + nx * 2.3, lz = spot.z + nz * 2.3;
     level.levers.push({ id: `LC${i}`, x: lx, z: lz, rating: 0, group: gid, cage: true, face: [nx, nz] });
     level.doors[gid] = { requires: [`LC${i}`], open: false };
     avoidList.push({ x: spot.x, z: spot.z, r: 7 });
     const ck = T.kinds.filter((k) => k.tier === 2 || (k.tier === 1 && rng.chance(0.4)));
+    const inCage = [];
     for (let j = 0; j < 5; j++) {
-      const a = Math.atan2(-nz, -nx) + (j - 2) * 0.55, d = rng.range(1.0, 2.2);
-      addObj(rng.pick(ck).id, spot.x + Math.cos(a) * d, spot.z + Math.sin(a) * d, { s: rng.range(0.7, 0.85), caged: gid, mobileOff: true });
+      const k = rng.pick(ck), sc = rng.range(0.7, 0.85), fr = k.r * sc;
+      let x, z, ok = false;
+      for (let t = 0; t < 10 && !ok; t++) {
+        const a = Math.atan2(-nz, -nx) + (j - 2) * 0.55 + rng.range(-0.25, 0.25), d = rng.range(1.0, 2.4);
+        x = spot.x + Math.cos(a) * d; z = spot.z + Math.sin(a) * d;
+        ok = inCage.every((q) => Math.hypot(q.x - x, q.z - z) > (q.r + fr) * 0.65);
+      }
+      if (!ok) continue;
+      inCage.push({ x, z, r: fr });
+      addObj(k.id, x, z, { s: sc, caged: gid, mobileOff: true });
     }
   }
 
@@ -321,8 +340,8 @@ export function generate(opts) {
         if (rd.axis === 'x') { x = a; z = rd.c + lane * 1.0; yaw = lane > 0 ? 0 : Math.PI; } else { x = rd.c + lane * 1.0; z = a; yaw = lane > 0 ? -Math.PI / 2 : Math.PI / 2; }
         allow = (tt) => tt === 1 || tt === 2;
         if (!inMap(x, z, fr)) continue;
-        if (!areaFree(x, z, Math.min(fr, 0.9), allow)) continue;
-        markArea(x, z, Math.min(fr, 1.2));
+        if (!areaFree(x, z, Math.min(fr, 1.4), allow)) continue;
+        markArea(x, z, fr);
         return addObj(k.id, x, z, { yaw, s, lane, axis: rd.axis });
       }
       if (place === 'walk') {
@@ -346,8 +365,9 @@ export function generate(opts) {
       }
       if (!inMap(x, z, fr + 0.5)) continue;
       if (k.tier >= 1 && Math.hypot(x - start.x, z - start.z) < 4 + fr) continue;
-      if (!areaFree(x, z, fr * 0.9, allow)) continue;
-      markArea(x, z, fr * 0.85);
+      // pad bigger things by a little: the 1 m occupancy grid can let two circles creep closer than they look
+      if (!areaFree(x, z, fr + (fr >= 0.4 ? 0.5 : 0), allow)) continue;
+      markArea(x, z, fr);
       return addObj(k.id, x, z, { yaw, s });
     }
     return null;
@@ -424,6 +444,51 @@ export function generate(opts) {
     placed++;
   }
 
+  // ---- close size gaps: if the ladder of edible sizes has a big jump, add a few of the in-between kind ----
+  {
+    const cand = T.kinds.filter((k) => k.scatter !== false && !k.wall && !k.pylon && k.place !== 'road');
+    for (let round = 0; round < 4; round++) {
+      const cnt = {}, fit = {};
+      for (const o of level.objects) { const k = K[o.kind]; if (!k || k.wall || k.pylon || o.crate || o.landmark || o.caged || o.treasure) continue; cnt[o.kind] = (cnt[o.kind] || 0) + 1; fit[o.kind] = Math.min(fit[o.kind] ?? 1e9, fitROf(k, o.s)); }
+      const fits = level.objects.filter((o) => { const k = K[o.kind]; return k && !k.wall && !k.pylon && !o.crate && !o.landmark && !o.caged && !o.treasure; }).map((o) => fitROf(K[o.kind], o.s)).sort((a, b) => a - b);
+      let worst = 1.5, lo = 0, hi = 0;
+      for (let i = 1; i < fits.length; i++) { const r = fits[i] / Math.max(fits[i - 1], CFG.startRadius * CFG.fitRatio); if (r > worst) { worst = r; lo = fits[i - 1]; hi = fits[i]; } }
+      if (!hi) break;
+      const target = Math.sqrt(Math.max(lo, CFG.startRadius * CFG.fitRatio) * hi);
+      const opts2 = cand.filter((k) => { const f = fitROf(k, 1); return f > lo * 1.05 && f < hi / 1.05; })
+        .sort((a, b) => Math.abs(Math.log(fitROf(a, 1) / target)) - Math.abs(Math.log(fitROf(b, 1) / target)));
+      let added = 0;
+      for (const k of opts2) { const have = cnt[k.id] || 0; for (let n = 0; n < 10 && added + have < 4; n++) if (placeKind(k, 40)) added++; if (added + have >= 3) break; }
+      if (!added) break;
+    }
+  }
+  // ---- fill big empty patches with a small natural cluster ----------------
+  {
+    const filler = T.kinds.filter((k) => k.tier <= 1 && k.scatter !== false && k.place !== 'road' && k.place !== 'walk' && !k.mobile);
+    const mid = T.kinds.filter((k) => k.tier === 2 && k.scatter !== false && k.place !== 'road');
+    // footprint mask of everything placed so far (vignette items and reserved areas are not all marked in occ)
+    const objM = new Uint8Array(N);
+    const markM = (x, z, rr) => { for (let j = Math.floor(z - rr); j <= Math.floor(z + rr); j++) for (let i = Math.floor(x - rr); i <= Math.floor(x + rr); i++) if (i >= 0 && j >= 0 && i < W && j < W) objM[j * W + i] = 1; };
+    for (const o of level.objects) { const k = K[o.kind]; if (k) markM(o.x, o.z, k.r * (o.s || 1)); }
+    for (let pass = 0; pass < 80 && filler.length; pass++) {
+      const dist = new Float32Array(N).fill(99);
+      for (let i = 0; i < N; i++) if (terr[i] === 1 || terr[i] === 3) dist[i] = 0;
+      for (let i = 0; i < N; i++) if (objM[i]) dist[i] = 0;
+      for (let z = 0; z < W; z++) for (let x = 0; x < W; x++) { const i = z * W + x; if (x) dist[i] = Math.min(dist[i], dist[i - 1] + 1); if (z) dist[i] = Math.min(dist[i], dist[i - W] + 1); }
+      for (let z = W - 1; z >= 0; z--) for (let x = W - 1; x >= 0; x--) { const i = z * W + x; if (x < W - 1) dist[i] = Math.min(dist[i], dist[i + 1] + 1); if (z < W - 1) dist[i] = Math.min(dist[i], dist[i + W] + 1); }
+      let best = 0, bx = 0, bz = 0;
+      const fillOk = (x, z) => !noFill.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) && Math.hypot(x - start.x, z - start.z) > 4 && (!landmark || Math.hypot(x - landmark.x, z - landmark.z) > T.landmark.r * landmark.s + 2);
+      const free1 = (x, z, rr) => { for (let j = Math.floor(z - rr); j <= Math.floor(z + rr); j++) for (let i = Math.floor(x - rr); i <= Math.floor(x + rr); i++) { if (i < 0 || j < 0 || i >= W || j >= W) return false; const c = j * W + i; if (objM[c] || occ[c] === 1 || terr[c] === 1 || terr[c] === 3 || terr[c] === 4) return false; } return fillOk(x, z); };
+      const mark1 = (x, z, rr) => { for (let j = Math.floor(z - rr); j <= Math.floor(z + rr); j++) for (let i = Math.floor(x - rr); i <= Math.floor(x + rr); i++) if (i >= 0 && j >= 0 && i < W && j < W) { occ[j * W + i] = 1; objM[j * W + i] = 1; } };
+      for (let z = 4; z < W - 4; z++) for (let x = 4; x < W - 4; x++) { const i = z * W + x; if (dist[i] > best && occ[i] !== 1 && terr[i] !== 4 && fillOk(x + 0.5, z + 0.5)) { best = dist[i]; bx = x + 0.5; bz = z + 0.5; } }
+      if (best < 4.5) break;
+      const n = 6 + rng.int(0, 4);
+      for (let j = 0; j < n; j++) { const a = rng.range(0, 6.28), d = rng.range(0.6, best * 0.7); const k = rng.pick(filler), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d; if (free1(x, z, k.r * 0.8)) { mark1(x, z, k.r * 0.8); addObj(k.id, x, z, { s: rng.range(0.85, 1.1) }); } }
+      if (mid.length) { const k = rng.pick(mid); if (free1(bx, bz, k.r)) { mark1(bx, bz, k.r); addObj(k.id, bx, bz, {}); } }
+      mark1(bx, bz, 0.6); // never pick the same spot twice
+    }
+  }
+
   // ---- ratings and beatability --------------------------------------------
   const itemOf = (o) => { const k = K[o.kind]; return { fit: o.crate && level.crateFit ? level.crateFit : fitROf(k, o.s), v: valueOf(k, o.s), o }; };
   const outsideEdible = () => level.objects.filter((o) => !o.wall && !o.landmark && !o.treasure && !o.caged && !o.crate).map(itemOf);
@@ -443,7 +508,7 @@ export function generate(opts) {
     return n;
   };
 
-  let curve = growthCurve(outsideEdible(), CFG.startRadius);
+  let curve = growthCurve(outsideEdible(), CFG.startRadius, CFG.growK, W);
   const requirement = () => {
     let need = CFG.startRadius * 2;
     if (goal === 'breach') need = Math.max(need, (level.levers.find((l) => l.id === 'L0')?.rating || 0) / 10, (level.crateWeight || CFG.crateWeight) / 10 + 0.1);
@@ -453,6 +518,8 @@ export function generate(opts) {
   };
 
   // landmark size: about what you can reach after eating ~80% of the map
+  const rAlongEarly = (p) => CFG.startRadius * Math.pow(curve.maxR / CFG.startRadius, p);
+  if (level.rival && !opts.rivalR) level.rival.r = Math.max(CFG.rivalStartR, rAlongEarly(opts.rivalP ?? 0.5));
   if (landmark) {
     const target = CFG.fitRatio * Math.min(curve.rAt(0.55), curve.maxR / 1.15) * 0.93;
     landmark.s = Math.min(1.3, Math.max(0.3, target / fitROf(T.landmark)));
@@ -462,27 +529,27 @@ export function generate(opts) {
   // ratings sit at a point along the size range (geometric), e.g. 0.5 → ~2.4 m
   const rAlong = (p) => CFG.startRadius * Math.pow(curve.maxR / CFG.startRadius, p);
   for (const lv of level.levers) {
-    const p = lv.cage ? rng.range(0.32, 0.42) : (opts.leverP ?? 0.58);
+    const p = lv.cage ? rng.range(0.32, 0.42) : (opts.leverP ?? 0.8);
     lv.rating = Math.max(pullOf(CFG.startRadius) + 4, pullOf(rAlong(p)));
   }
   // crates stay too big to swallow until well after you can drag them
-  level.crateWeight = Math.max(CFG.crateWeight, pullOf(rAlong(0.45)));
-  level.crateFit = Math.max(CFG.crateFitR, CFG.fitRatio * rAlong(0.72));
+  level.crateWeight = Math.max(CFG.crateWeight, pullOf(rAlong(opts.crateP ?? 0.64)));
+  level.crateFit = Math.max(CFG.crateFitR, CFG.fitRatio * rAlong(opts.crateFitP ?? 0.88));
   const crateS = Math.min(1.8, Math.max(1, level.crateFit / CFG.crateFitR));
   for (const o of level.objects) if (o.crate) o.s = crateS;
   for (const pl of level.plates) pl.r = Math.max(CFG.plateRadius, 1.15 * crateS);
 
   let ok = false, rounds = 0;
   for (; rounds < 10; rounds++) {
-    curve = growthCurve(outsideEdible(), CFG.startRadius);
+    curve = growthCurve(outsideEdible(), CFG.startRadius, CFG.growK, W);
     const need = requirement();
     if (curve.maxR >= need * 1.12) { ok = true; break; }
     if (!addFiller(curve.maxR)) break;
   }
-  curve = growthCurve(outsideEdible(), CFG.startRadius);
+  curve = growthCurve(outsideEdible(), CFG.startRadius, CFG.growK, W);
   const all = allEdible().filter((it) => !it.o.wall);
   level.totalValue = all.reduce((s, it) => s + it.v, 0);
-  const full = growthCurve(all, CFG.startRadius);
+  const full = growthCurve(all, CFG.startRadius, CFG.growK, W);
   level.check = {
     ok, rounds, maxR: +curve.maxR.toFixed(2), need: +requirement().toFixed(2),
     devourReach: +full.eatenFrac.toFixed(2), objects: level.objects.length, gate: gateSpec,

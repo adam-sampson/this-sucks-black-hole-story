@@ -21,6 +21,23 @@ export class UI {
   showHud() { for (const s of this.screens) $(s).classList.add('hidden'); $('hud').classList.remove('hidden'); }
   hideAll() { for (const s of this.screens) $(s).classList.add('hidden'); }
 
+  // edge arrows: [{x, y, a (radians), t: 'goal'|'switch'|'danger'|'prey'}]
+  setPointers(list) {
+    const host = $('ptrs'); if (!host) return;
+    this.ptrPool = this.ptrPool || [];
+    while (this.ptrPool.length < list.length) { const d = document.createElement('div'); d.className = 'ptr'; d.innerHTML = '<i></i><b></b>'; host.appendChild(d); this.ptrPool.push(d); }
+    const icons = { goal: '★', switch: '⏻', danger: '!', prey: '◎', rival: '●' };
+    this.ptrPool.forEach((d, i) => {
+      const p = list[i];
+      if (!p) { if (d.style.display !== 'none') d.style.display = 'none'; return; }
+      d.style.display = '';
+      d.className = `ptr ${p.t}`;
+      d.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+      d.firstChild.style.transform = `rotate(${p.a.toFixed(3)}rad)`;
+      if (d.lastChild.textContent !== icons[p.t]) d.lastChild.textContent = icons[p.t];
+    });
+  }
+  clearPointers() { this.setPointers([]); }
   setGoal(text) { $('goalText').textContent = text; }
   setDashVisible(v) { $('dashBtn').classList.toggle('hidden', !v); }
   setHud(h) {

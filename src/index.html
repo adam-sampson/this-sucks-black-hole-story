@@ -65,6 +65,16 @@ h2 { margin: 0 0 2px; font-size: 28px; font-weight: 800; letter-spacing: -0.02em
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+#ptrs { position: absolute; inset: 0; overflow: hidden; }
+.ptr { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; will-change: transform; }
+.ptr b { position: absolute; inset: 4px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 var(--font); color: #1a1408; background: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.ptr i { position: absolute; inset: 0; }
+.ptr i::after { content: ''; position: absolute; right: -7px; top: 50%; margin-top: -6px; border: 6px solid transparent; border-left: 8px solid var(--accent); }
+.ptr.switch b { background: #9ad8ff; } .ptr.switch i::after { border-left-color: #9ad8ff; }
+.ptr.danger b { background: #ff5a4e; color: #fff; animation: ptrPulse 0.9s ease-in-out infinite; } .ptr.danger i::after { border-left-color: #ff5a4e; }
+.ptr.rival b { background: #c9c4d6; } .ptr.rival i::after { border-left-color: #c9c4d6; }
+.ptr.prey b { background: #7dff9a; } .ptr.prey i::after { border-left-color: #7dff9a; }
+@keyframes ptrPulse { 50% { box-shadow: 0 0 0 6px rgba(255,90,78,.25); } }
 #hud .top { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 8px; align-items: flex-start; }
 .goalbox { flex: 1; max-width: 440px; padding: 10px 12px 10px; }
 .goalbox .g { font-weight: 650; font-size: 15px; line-height: 1.25; }
@@ -112,6 +122,7 @@ body:not(.touch) #dashBtn { width: 64px; height: 64px; font-size: 12px; }
 <canvas id="view"></canvas>
 
 <div id="hud" class="hidden">
+  <div id="ptrs"></div>
   <div class="top">
     <div class="goalbox glass"><div class="g" id="goalText"></div><div class="bar"><i id="goalBar"></i></div><div class="pl" id="goalLabel"></div></div>
     <div class="tr"><div class="timer glass" id="timer">0:00</div><button class="iconbtn glass" id="pauseBtn" aria-label="Pause">II</button></div>

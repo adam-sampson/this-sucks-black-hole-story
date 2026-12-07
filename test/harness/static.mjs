@@ -26,16 +26,17 @@ for (const m of maps) {
   });
   const edible = objs.filter((o) => !o.wall && !o.pylon && !o.crate && !o.landmark);
 
-  // 6. size-tier gaps: smallest fit per kind (kinds with 3+ copies), consecutive ratio
+  // 6. size-tier gaps: largest jump between consecutive object sizes
   const kindFit = {};
   const kindCount = {};
   for (const o of edible) { kindCount[o.kind] = (kindCount[o.kind] || 0) + 1; kindFit[o.kind] = Math.min(kindFit[o.kind] ?? 1e9, o.fit); }
-  const fits = Object.entries(kindFit).filter(([k]) => kindCount[k] >= 3).map(([, f]) => f).sort((a, b) => a - b);
+  // every free (not caged, not vault) edible object is a rung on the size ladder
+  const fits = edible.filter((o) => !o.caged && !o.treasure).map((o) => o.fit).sort((a, b) => a - b);
   let maxGap = 1, gapAt = null;
   for (let i = 1; i < fits.length; i++) { const r = fits[i] / Math.max(fits[i - 1], CFG.startRadius * CFG.fitRatio); if (r > maxGap) { maxGap = r; gapAt = [fits[i - 1], fits[i]]; } }
 
   // 9. placement: overlaps between non-tiny objects of different scenes, off-map
-  let overlaps = 0, offmap = 0;
+  let overlaps = 0, offmap = 0; const ovPairs = [];
   const big = objs.filter((o) => o.foot >= 0.4 && !o.wall && !o.pylon);
   const cell = 4, hash = new Map();
   for (const o of big) { const key = `${Math.floor(o.x / cell)},${Math.floor(o.z / cell)}`; (hash.get(key) || hash.set(key, []).get(key)).push(o); }
@@ -45,7 +46,10 @@ for (const m of maps) {
     for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) for (const p of hash.get(`${cx + dx},${cz + dz}`) || []) {
       if (p === o || p.x < o.x || (p.x === o.x && p.z <= o.z)) continue;
       if (o.scene && o.scene === p.scene) continue;
-      if (Math.hypot(p.x - o.x, p.z - o.z) < (o.foot + p.foot) * 0.55) overlaps++;
+      if (o.k.mobile && p.k.mobile) continue; // moving things pass each other anyway
+      // road vehicles are long and thin and sit in a lane: use their half-width sideways
+      const fo = o.lane ? Math.min(o.foot, 1.0) : o.foot, fp = p.lane ? Math.min(p.foot, 1.0) : p.foot;
+      if (Math.hypot(p.x - o.x, p.z - o.z) < (fo + fp) * 0.55) { overlaps++; ovPairs.push([o.kind, p.kind].sort().join('+') + (o.scene || p.scene ? '@' + (o.scene || '') + '/' + (p.scene || '') : '')); }
     }
   }
 
@@ -53,7 +57,7 @@ for (const m of maps) {
   const blocked = new Uint8Array(W * W);
   for (const o of objs) if (o.wall) {
     const hx = Math.abs(Math.cos(o.yaw)) > 0.5 ? 1.75 : 0.2, hz = Math.abs(Math.cos(o.yaw)) > 0.5 ? 0.2 : 1.75;
-    for (let z = Math.floor(o.z - hz - 0.3); z <= Math.ceil(o.z + hz + 0.3); z++) for (let x = Math.floor(o.x - hx - 0.3); x <= Math.ceil(o.x + hx + 0.3); x++) if (x >= 0 && z >= 0 && x < W && z < W) blocked[z * W + x] = 1;
+    for (let z = Math.floor(o.z - hz - 1); z <= Math.ceil(o.z + hz + 1); z++) for (let x = Math.floor(o.x - hx - 1); x <= Math.ceil(o.x + hx + 1); x++) if (x >= 0 && z >= 0 && x < W && z < W && Math.abs(x + 0.5 - o.x) <= hx + 0.3 && Math.abs(z + 0.5 - o.z) <= hz + 0.3) blocked[z * W + x] = 1;
   }
   const seen = new Uint8Array(W * W), q = [Math.floor(L.start.z) * W + Math.floor(L.start.x)];
   seen[q[0]] = 1;
@@ -71,7 +75,10 @@ for (const m of maps) {
 
   // 12. largest empty patch (distance transform on occupied cells)
   const dist = new Float32Array(W * W).fill(1e9);
-  for (const o of objs) { const x = Math.floor(o.x), z = Math.floor(o.z); if (x >= 0 && z >= 0 && x < W && z < W) dist[z * W + x] = 0; }
+  // mark each object's footprint, not just its centre (a lodge is 10 m wide)
+  for (const o of objs) { const rr = o.foot ?? 0; for (let zz = Math.floor(o.z - rr); zz <= Math.floor(o.z + rr); zz++) for (let xx = Math.floor(o.x - rr); xx <= Math.floor(o.x + rr); xx++) if (xx >= 0 && zz >= 0 && xx < W && zz < W && Math.hypot(xx + 0.5 - o.x, zz + 0.5 - o.z) <= rr + 0.5) dist[zz * W + xx] = 0; }
+  // a river is a feature, not empty ground
+  if (L.river) for (let z = 0; z < W; z++) for (let x = 0; x < W; x++) { let dm = 1e9; for (const p of L.river.pts) dm = Math.min(dm, Math.hypot(p.x - x - 0.5, p.z - z - 0.5)); if (dm < L.river.half + 1) dist[z * W + x] = 0; }
   for (let z = 0; z < W; z++) for (let x = 0; x < W; x++) { const i = z * W + x; if (x) dist[i] = Math.min(dist[i], dist[i - 1] + 1); if (z) dist[i] = Math.min(dist[i], dist[i - W] + 1); if (x && z) dist[i] = Math.min(dist[i], dist[i - W - 1] + 1.414); if (z && x < W - 1) dist[i] = Math.min(dist[i], dist[i - W + 1] + 1.414); }
   for (let z = W - 1; z >= 0; z--) for (let x = W - 1; x >= 0; x--) { const i = z * W + x; if (x < W - 1) dist[i] = Math.min(dist[i], dist[i + 1] + 1); if (z < W - 1) dist[i] = Math.min(dist[i], dist[i + W] + 1); if (x < W - 1 && z < W - 1) dist[i] = Math.min(dist[i], dist[i + W + 1] + 1.414); if (z < W - 1 && x) dist[i] = Math.min(dist[i], dist[i + W - 1] + 1.414); }
   let emptyR = 0;
@@ -83,7 +90,7 @@ for (const m of maps) {
   const key = `${m.theme}|${m.goal}|${m.size}`;
   (layouts[key] ||= []).push({ grid, scenes: objs.filter((o) => o.scene && o.scene !== 'trail').map((o) => o.scene) });
 
-  results.push({ ...m, ok: L.check.ok, maxR: L.check.maxR, need: L.check.need, objects: objs.length, maxGap: +maxGap.toFixed(2), gapAt, overlaps, offmap, unreachable, leverBad, sceneShare: +sceneShare.toFixed(2), emptyD: +(emptyR * 2).toFixed(1) });
+  results.push({ ...m, ok: L.check.ok, maxR: L.check.maxR, need: L.check.need, objects: objs.length, maxGap: +maxGap.toFixed(2), gapAt, overlaps, offmap, unreachable, leverBad, ovPairs, sceneShare: +sceneShare.toFixed(2), emptyD: +(emptyR * 2).toFixed(1) });
 }
 // variety: compare consecutive seeds with the same theme/goal/size
 const variety = [];

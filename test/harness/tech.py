@@ -34,11 +34,13 @@ async def main():
         # 18. memory across 10 level loads
         mem = []
         for i in range(10):
-            await pg.evaluate('(i) => window.__bhs.startLevel({type:"expedition", params:{theme:["city","nature","garden","alien"][i%4], goal:"devour", size:"medium", seed:"mem"+i}})', i)
+            await pg.evaluate('(i) => window.__bhs.startLevel({type:"expedition", params:{theme:["city","nature","garden","alien"][i%4], goal:"devour", size:"medium", seed:"mem"+(i%4)}})', i)
             await pg.wait_for_timeout(250)
             mem.append(await pg.evaluate('() => { const m = window.__bhs.game.renderer.info.memory; return { geo: m.geometries, tex: m.textures, heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : 0 }; }'))
-        grow = mem[-1]['geo'] - mem[3]['geo']
-        rec('18 memory', grow <= mem[3]['geo'] * 0.15 and mem[-1]['tex'] <= mem[3]['tex'] + 4, f"geometries {mem[3]['geo']}→{mem[-1]['geo']}, textures {mem[3]['tex']}→{mem[-1]['tex']}, heap {mem[3]['heap']}→{mem[-1]['heap']} MB")
+        # compare the same theme four loads apart (themes differ in how many meshes they need)
+        grow = max(mem[i + 4]['geo'] - mem[i]['geo'] for i in range(1, 6))
+        base = min(mem[i]['geo'] for i in range(1, 6))
+        rec('18 memory', grow <= max(8, base * 0.1) and mem[-1]['tex'] <= mem[1]['tex'] + 4, f"same-theme growth {grow} geometries (loads: {', '.join(str(m['geo']) for m in mem)}), textures {mem[1]['tex']}→{mem[-1]['tex']}, heap {mem[1]['heap']}→{mem[-1]['heap']} MB")
 
         # 20. inputs
         await pg.evaluate('() => window.__bhs.startLevel({type:"tutorial", idx:0})')

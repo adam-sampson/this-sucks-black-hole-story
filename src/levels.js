@@ -17,7 +17,7 @@ export const TUTORIALS = [
   },
   {
     id: 't2', name: 'Picnic Lock', blurb: 'Levers and pressure plates.',
-    opts: { theme: 'garden', goal: 'breach', W: 50, seed: 'picnic-2', gate: 'both', parTime: 240, cages: 0, leverP: 0.42, noHazards: true },
+    opts: { theme: 'garden', goal: 'breach', W: 50, seed: 'picnic-2', gate: 'both', parTime: 240, cages: 0, leverP: 0.42, crateP: 0.55, noHazards: true },
     tips: [
       { when: 'start', text: 'The picnic vault is sealed by an anti-gravity barrier. It has two locks: a switch inside, and a pressure plate outside.' },
       { when: 'nearLever', text: 'Your gravity reaches through the barrier. Get close to the switch: it flips when your Pull matches its number.' },
