@@ -6,7 +6,7 @@
 import { CFG, pullOf, growGain } from './config.js';
 import { THEMES, sharedKinds, TIER_WEIGHT } from './themes.js';
 import { makeRng } from './rng.js';
-import { DISTRICTS } from './districts.js';
+import { DISTRICTS, REGION_DISTRICTS } from './districts.js';
 
 export const GOALS = {
   devour: { id: 'devour', name: 'Devour', blurb: 'Swallow most of the map.' },
@@ -326,7 +326,7 @@ export function generate(opts) {
   for (let i = 0; i < Math.max(4, Math.round(W * W / 350)); i++) clusters.push({ x: rng.range(4, W - 4), z: rng.range(4, W - 4) });
   const roadsX = roads.filter((r) => r.axis === 'x'), roadsZ = roads.filter((r) => r.axis === 'z');
 
-  const placeKind = (k, tries = 14) => {
+  const placeKind = (k, tries = 14, reg = null) => {
     for (let t = 0; t < tries; t++) {
       const s = rng.range(0.85, 1.15);
       const fr = k.r * s;
@@ -352,6 +352,11 @@ export function generate(opts) {
         const off = side * rng.range(2.6, 3.4);
         if (rd.axis === 'x') { x = a; z = rd.c + off; } else { x = rd.c + off; z = a; }
         allow = okGround;
+      } else if (reg) { // inside one region district
+        const c = reg.cells[Math.floor(rng.next() * reg.cells.length)];
+        x = (c % RG.n + rng.next()) * RG.cs; z = (Math.floor(c / RG.n) + rng.next()) * RG.cs;
+        if (RG.regionAt(x, z) !== reg.idx) continue;
+        allow = k.tier >= 2 ? okBlock : okAny;
       } else if (place === 'block') {
         x = rng.range(fr + 1, W - fr - 1); z = rng.range(fr + 1, W - fr - 1);
         allow = okBlock;
@@ -370,7 +375,7 @@ export function generate(opts) {
       if (!areaFree(x, z, fr + (fr >= 0.4 ? 0.5 : 0), allow)) continue;
       markArea(x, z, fr);
       // sidewalk furniture is part of the street scene
-      return addObj(k.id, x, z, { yaw, s, scene: place === 'walk' ? 'street' : undefined });
+      return addObj(k.id, x, z, { yaw, s, scene: reg ? reg.scene : place === 'walk' ? 'street' : undefined });
     }
     return null;
   };
@@ -450,6 +455,104 @@ export function generate(opts) {
       if (lb) paint.labels.push({ x: lb.cx, z: lb.z1 + 1.0, text: def.name, w: lb.w }); // on the sidewalk in front
     }
   }
+  // ---- region districts (no road grid): split the map into compact regions ----
+  let RG = null; // { cs, n, grid (coarse cell → region), regs: [{ idx, def, cells, area, scene }] }
+  paint.ponds = []; paint.marks = [];
+  if (REGION_DISTRICTS[T.id] && !opts.noDistricts) {
+    const defs = REGION_DISTRICTS[T.id];
+    const cs = 4, n = Math.ceil(W / cs), grid = new Int8Array(n * n).fill(-1);
+    const nR = Math.min(defs.length, Math.max(3, Math.round((W * W) / 1500)));
+    const cc = (i, j) => ({ x: (i + 0.5) * cs, z: (j + 0.5) * cs });
+    const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+    const si0 = Math.min(n - 1, Math.floor(start.x / cs)), sj0 = Math.min(n - 1, Math.floor(start.z / cs));
+    const seeds = [{ i: si0, j: sj0 }];
+    while (seeds.length < nR) { // farthest-point seeds, with a little randomness
+      let best = null, bd = -1;
+      for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const p = cc(i, j); const d = Math.min(...seeds.map((q) => d2(p, cc(q.i, q.j)))) * (0.75 + rng.next() * 0.5); if (d > bd) { bd = d; best = { i, j }; } }
+      seeds.push(best);
+    }
+    seeds.forEach((q, r) => { grid[q.j * n + q.i] = r; });
+    const size = seeds.map(() => 1), cap = seeds.map((q, r) => (r === 0 ? Math.round((n * n) / nR * 0.8) : 1e9)); // the start district stays modest
+    for (let guard = 0; guard < n * n * 4 && grid.includes(-1); guard++) { // grow in turns so regions come out similar in size
+      let grew = false;
+      for (let r = 0; r < seeds.length; r++) {
+        if (size[r] >= cap[r]) continue;
+        const front = [];
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (grid[j * n + i] === -1 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([di, dj]) => i + di >= 0 && j + dj >= 0 && i + di < n && j + dj < n && grid[(j + dj) * n + i + di] === r)) front.push(j * n + i);
+        if (!front.length) continue;
+        // take the frontier cell nearest the seed (a little noise): compact, natural-looking regions
+        const sp = cc(seeds[r].i, seeds[r].j);
+        let bc = front[0], bd = 1e9;
+        for (const c of front) { const d = d2(cc(c % n, Math.floor(c / n)), sp) * (0.85 + rng.next() * 0.3); if (d < bd) { bd = d; bc = c; } }
+        grid[bc] = r; size[r]++; grew = true;
+      }
+      if (!grew) for (let c = 0; c < n * n; c++) if (grid[c] === -1) { const p = cc(c % n, Math.floor(c / n)); grid[c] = seeds.reduce((b, q, r) => (r && d2(p, cc(q.i, q.j)) < d2(p, cc(seeds[b].i, seeds[b].j)) ? r : b), 1); }
+    }
+    // types: the start district by the start, the rest by rank outward
+    const first = defs.find((d) => d.start);
+    const rest = defs.filter((d) => d !== first).sort(() => rng.next() - 0.5).slice(0, nR - 1).sort((a, b) => a.rank - b.rank);
+    const order = seeds.map((q, r) => r).sort((a, b) => d2(cc(seeds[a].i, seeds[a].j), start) - d2(cc(seeds[b].i, seeds[b].j), start));
+    const regs = seeds.map((q, r) => ({ idx: r }));
+    order.forEach((r, k) => { regs[r].def = k === 0 ? first : rest[k - 1]; });
+    for (const rg of regs) { rg.scene = 'd:' + rg.def.id; rg.cells = []; }
+    for (let c = 0; c < n * n; c++) regs[grid[c]].cells.push(c);
+    const regionAt = (x, z) => { const i = Math.floor(x / cs), j = Math.floor(z / cs); return i < 0 || j < 0 || i >= n || j >= n ? -1 : grid[j * n + i]; };
+    // distance (m) from a point to its region's edge, on the coarse grid
+    // distance from each coarse cell's centre to the nearest other region, computed once
+    const edgeD = new Float32Array(n * n).fill(1e9);
+    const others = []; for (let c = 0; c < n * n; c++) others.push(c);
+    for (let c = 0; c < n * n; c++) {
+      const r = grid[c], ci = c % n, cj = Math.floor(c / n);
+      let best = 1e9;
+      for (let rad = 1; rad < n && best > (rad - 1) * cs; rad++) { // search outward ring by ring
+        for (let dj = -rad; dj <= rad; dj++) for (let di = -rad; di <= rad; di++) {
+          if (Math.max(Math.abs(di), Math.abs(dj)) !== rad) continue;
+          const i = ci + di, j = cj + dj; if (i < 0 || j < 0 || i >= n || j >= n) continue;
+          if (grid[j * n + i] !== r) best = Math.min(best, Math.max(0, Math.hypot(di * cs, dj * cs) - cs / 2));
+        }
+      }
+      edgeD[c] = best;
+    }
+    const innerAt = (x, z) => { const i = Math.floor(x / cs), j = Math.floor(z / cs); if (i < 0 || j < 0 || i >= n || j >= n) return 0; return Math.min(edgeD[j * n + i], x, z, W - x, W - z); };
+    RG = { cs, n, grid, regs, regionAt, innerAt };
+    level.districts = regs.map((rg) => ({ id: rg.def.id, name: rg.def.name, region: true, cells: rg.cells.length }));
+    for (const rg of regs) {
+      // centre: the coarse cell deepest inside the region
+      let best = null, bi = -1;
+      for (const c of rg.cells) { const p = cc(c % n, Math.floor(c / n)); const inn = innerAt(p.x, p.z); if (inn > bi) { bi = inn; best = p; } }
+      rg.center = best; rg.inner = bi;
+      const ctx = {
+        center: best, inner: bi,
+        point(margin) { for (let t = 0; t < 60; t++) { const c = rg.cells[Math.floor(rng.next() * rg.cells.length)]; const x = (c % n + rng.next()) * cs, z = (Math.floor(c / n) + rng.next()) * cs; if (regionAt(x, z) === rg.idx && innerAt(x, z) >= margin && inMap(x, z, 0.5)) return { x, z }; } return null; },
+        pond(x, z, r) {
+          for (let j = Math.floor(z - r); j <= Math.ceil(z + r); j++) for (let i = Math.floor(x - r); i <= Math.ceil(x + r); i++) {
+            if (i < 0 || j < 0 || i >= W || j >= W) continue; const c = j * W + i;
+            if (Math.hypot(i + 0.5 - x, j + 0.5 - z) <= r && occ[c] === 0 && terr[c] === 0) terr[c] = 3;
+          }
+          paint.ponds.push({ x, z, r }); (level.ponds = level.ponds || []).push({ x, z, r });
+        },
+        mark(t, x, z, r) { paint.marks.push({ t, x, z, r }); },
+      };
+      const placed = [];
+      for (const it of rg.def.build(rng, ctx)) {
+        const k = K[it.k]; if (!k) continue;
+        const fr = k.r * (it.s ?? 1);
+        if (!inMap(it.x, it.z, Math.min(fr, 1))) continue;
+        if (!areaFree(it.x, it.z, Math.max(0.2, fr * 0.6), it.water ? (tt) => tt === 0 || tt === 3 : (tt) => tt === 0)) continue;
+        if (placed.some((q) => Math.hypot(q.x - it.x, q.z - it.z) < (q.r + fr) * (q.r < 0.3 || fr < 0.3 ? 0.5 : 0.6))) continue;
+        placed.push({ x: it.x, z: it.z, r: fr });
+        const extra = { yaw: it.yaw ?? rng.range(0, Math.PI * 2), s: it.s ?? 1, scene: rg.scene };
+        if (it.home) extra.home = { x: it.x, z: it.z, r: it.home };
+        addObj(it.k, it.x, it.z, extra);
+      }
+      for (const q of placed) markArea(q.x, q.z, q.r);
+    }
+    level.districts = regs.map((rg) => ({ id: rg.def.id, name: rg.def.name, region: true, cells: rg.cells.length, center: rg.center }));
+    paint.regions = { cs, n, grid: Array.from(grid), floors: regs.map((rg) => ({ ...rg.def.floor, cx: rg.center.x, cz: rg.center.z, inner: rg.inner })) };
+    paint.labels = regs.map((rg) => ({ x: rg.center.x, z: rg.center.z + Math.min(rg.inner, 6) - 0.8, text: rg.def.name, w: Math.min(16, rg.inner * 2) }));
+  }
+  const regionFor = (x, z) => (RG ? RG.regs[RG.regionAt(x, z)] : null);
+
   // ---- vignettes: small grouped scenes (campsites, pens, homesteads…) ----
   if (T.vignettes && !opts.noVignettes) {
     const pool = T.vignettes.filter((v) => !v.minW || W >= v.minW);
@@ -458,9 +561,12 @@ export function generate(opts) {
     for (let i = 0; i < count; i++) {
       const v = i < order.length ? order[i] : rng.weighted(pool);
       let spot = null;
+      const homes = RG ? RG.regs.filter((rg) => rg.def.vignettes.includes(v.id)) : null;
+      if (homes && !homes.length) continue; // this scene belongs to a district that isn't on this map
       for (let t = 0; t < 250 && !spot; t++) {
         const x = rng.range(v.r + 1.5, W - v.r - 1.5), z = rng.range(v.r + 1.5, W - v.r - 1.5);
         if (Math.hypot(x - start.x, z - start.z) < v.r + 4) continue;
+        if (homes && !homes.includes(regionFor(x, z))) continue;
         if (areaFree(x, z, v.r, (tt) => tt === 0)) spot = { x, z };
       }
       if (!spot) continue;
@@ -502,13 +608,28 @@ export function generate(opts) {
 
   for (let tier = 4; tier >= 0; tier--) {
     const tk = T.kinds.filter((k) => k.tier === tier && k.scatter !== false && !(level.districts && k.place === 'block'));
-    if (!tk.length) continue;
+    if (!tk.length && !RG) continue;
     const count = Math.round((W * W / 100) * CFG.density[tier] * densMul * (T.scatterMul ?? 1));
+    if (RG) { // each placement: a region (by area), then a kind from its palette at this tier
+      const total = RG.regs.reduce((a, rg) => a + rg.cells.length, 0);
+      for (let i = 0; i < count; i++) {
+        let r = rng.next() * total, rg = RG.regs[0];
+        for (const q of RG.regs) { r -= q.cells.length; if (r <= 0) { rg = q; break; } }
+        const pal = Object.entries(rg.def.palette).filter(([id]) => K[id] && K[id].tier === tier);
+        if (!pal.length) continue; // this district has nothing of this size: leave it to the others
+        let w = rng.next() * pal.reduce((a, [, x]) => a + x, 0), id = pal[0][0];
+        for (const [kid, x] of pal) { w -= x; if (w <= 0) { id = kid; break; } }
+        placeKind(K[id], 14, rg);
+      }
+      continue;
+    }
     for (let i = 0; i < count; i++) placeKind(rng.weighted(tk));
   }
 
   // food around the start so the first seconds feel good
-  const t0 = T.kinds.filter((k) => k.tier === 0 && !k.mobile && k.scatter !== false);
+  const sReg = regionFor(start.x, start.z);
+  const t0p = sReg ? Object.keys(sReg.def.palette).map((id) => K[id]).filter((k) => k && k.tier === 0 && !k.mobile) : [];
+  const t0 = t0p.length ? t0p : T.kinds.filter((k) => k.tier === 0 && !k.mobile && k.scatter !== false);
   for (let i = 0, placed = 0; i < 300 && placed < 34; i++) {
     const a = rng.range(0, Math.PI * 2), d = rng.range(1.0, 7);
     const x = start.x + Math.cos(a) * d, z = start.z + Math.sin(a) * d;
@@ -517,13 +638,14 @@ export function generate(opts) {
     const c = cell(x, z);
     if (terr[c] === 3 || occ[c] === 1) continue;
     occ[c] = 1;
-    addObj(k.id, x, z, { s: rng.range(0.8, 1.05) });
+    addObj(k.id, x, z, { s: rng.range(0.8, 1.05), scene: regionFor(x, z)?.scene });
     placed++;
   }
 
   // ---- close size gaps: if the ladder of edible sizes has a big jump, add a few of the in-between kind ----
   {
-    const cand = T.kinds.filter((k) => k.scatter !== false && !k.wall && !k.pylon && k.place !== 'road');
+    const inPal = (k) => RG && RG.regs.some((rg) => rg.def.palette[k.id]);
+    const cand = T.kinds.filter((k) => (RG ? inPal(k) : k.scatter !== false) && !k.wall && !k.pylon && k.place !== 'road');
     for (let round = 0; round < 4; round++) {
       const cnt = {}, fit = {};
       for (const o of level.objects) { const k = K[o.kind]; if (!k || k.wall || k.pylon || o.crate || o.landmark || o.caged || o.treasure) continue; cnt[o.kind] = (cnt[o.kind] || 0) + 1; fit[o.kind] = Math.min(fit[o.kind] ?? 1e9, fitROf(k, o.s)); }
@@ -535,7 +657,7 @@ export function generate(opts) {
       const opts2 = cand.filter((k) => { const f = fitROf(k, 1); return f > lo * 1.05 && f < hi / 1.05; })
         .sort((a, b) => Math.abs(Math.log(fitROf(a, 1) / target)) - Math.abs(Math.log(fitROf(b, 1) / target)));
       let added = 0;
-      for (const k of opts2) { const have = cnt[k.id] || 0; for (let n = 0; n < 10 && added + have < 4; n++) if (placeKind(k, 40)) added++; if (added + have >= 3) break; }
+      for (const k of opts2) { const have = cnt[k.id] || 0; const regs = RG ? RG.regs.filter((rg) => rg.def.palette[k.id]) : [null]; for (let n = 0; n < 10 && added + have < 4; n++) if (placeKind(k, 40, regs[n % regs.length])) added++; if (added + have >= 3) break; }
       if (!added) break;
     }
   }
@@ -560,8 +682,10 @@ export function generate(opts) {
       for (let z = 4; z < W - 4; z++) for (let x = 4; x < W - 4; x++) { const i = z * W + x; if (dist[i] > best && occ[i] !== 1 && terr[i] !== 4 && fillOk(x + 0.5, z + 0.5)) { best = dist[i]; bx = x + 0.5; bz = z + 0.5; } }
       if (best < 4.5) break;
       const n = 6 + rng.int(0, 4);
-      for (let j = 0; j < n; j++) { const a = rng.range(0, 6.28), d = rng.range(0.6, best * 0.7); const k = rng.pick(filler), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d; if (free1(x, z, k.r * 0.8)) { mark1(x, z, k.r * 0.8); addObj(k.id, x, z, { s: rng.range(0.85, 1.1) }); } }
-      if (mid.length) { const k = rng.pick(mid); if (free1(bx, bz, k.r)) { mark1(bx, bz, k.r); addObj(k.id, bx, bz, {}); } }
+      const fr0 = regionFor(bx, bz), pal = fr0 ? Object.keys(fr0.def.palette).map((id) => K[id]).filter((k) => k && k.tier <= 1 && !k.mobile) : [];
+      for (let j = 0; j < n; j++) { const a = rng.range(0, 6.28), d = rng.range(0.6, best * 0.7); const k = rng.pick(pal.length ? pal : filler), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d; if (free1(x, z, k.r * 0.8)) { mark1(x, z, k.r * 0.8); addObj(k.id, x, z, { s: rng.range(0.85, 1.1), scene: regionFor(x, z)?.scene }); } }
+      const midP = fr0 ? Object.keys(fr0.def.palette).map((id) => K[id]).filter((k) => k && k.tier === 2) : mid;
+      if (midP.length) { const k = rng.pick(midP); if (free1(bx, bz, k.r)) { mark1(bx, bz, k.r); addObj(k.id, bx, bz, { scene: fr0?.scene }); } }
       mark1(bx, bz, 0.6); // never pick the same spot twice
     }
   }

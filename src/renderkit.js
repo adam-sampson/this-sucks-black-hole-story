@@ -226,6 +226,18 @@ export function groundTexture(level, theme, maxAniso = 4) {
     g.strokeStyle = G.path; g.lineWidth = ppu * 1.6; g.lineCap = 'round'; g.lineJoin = 'round';
     g.beginPath(); path.forEach((p, i) => (i ? g.lineTo(p.x * ppu, p.z * ppu) : g.moveTo(p.x * ppu, p.z * ppu))); g.stroke();
   }
+  if (P.regions) paintRegions(g, P.regions, ppu, rnd);
+  for (const pd of P.ponds || []) { // ponds: a sandy rim, then water
+    g.fillStyle = '#c9b88a'; g.beginPath(); g.arc(pd.x * ppu, pd.z * ppu, (pd.r + 0.7) * ppu, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#2f7fb8'; g.beginPath(); g.arc(pd.x * ppu, pd.z * ppu, (pd.r + 0.15) * ppu, 0, Math.PI * 2); g.fill();
+    g.fillStyle = G.water || '#4aa3df'; g.beginPath(); g.arc(pd.x * ppu, pd.z * ppu, pd.r * ppu, 0, Math.PI * 2); g.fill();
+  }
+  for (const m of P.marks || []) if (m.t === 'pad') { // landing pad: yellow ring and an H
+    const x = m.x * ppu, z = m.z * ppu, r = m.r * ppu;
+    g.fillStyle = '#3d4049'; g.beginPath(); g.arc(x, z, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#ffd23f'; g.lineWidth = ppu * 0.4; g.beginPath(); g.arc(x, z, r * 0.88, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = ppu * 0.7; g.beginPath(); g.moveTo(x - r * 0.4, z - r * 0.45); g.lineTo(x - r * 0.4, z + r * 0.45); g.moveTo(x + r * 0.4, z - r * 0.45); g.lineTo(x + r * 0.4, z + r * 0.45); g.moveTo(x - r * 0.4, z); g.lineTo(x + r * 0.4, z); g.stroke();
+  }
   // district floors: each block painted in its district's look, name on the floor
   for (const d of P.districts || []) paintFloor(g, d, ppu, rnd);
   if (P.river) {
@@ -266,6 +278,41 @@ export function groundTexture(level, theme, maxAniso = 4) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAniso;
   return tex;
+}
+
+// Region districts: each region's coarse cells clipped together, tinted and patterned; edges drawn where regions meet
+function paintRegions(g, R, ppu, rnd) {
+  const { cs, n, grid, floors } = R, c = cs * ppu;
+  floors.forEach((F, r) => {
+    const path = new Path2D(); let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    for (let k = 0; k < n * n; k++) if (grid[k] === r) { const i = k % n, j = Math.floor(k / n); path.rect(i * c, j * c, c + 0.5, c + 0.5); x0 = Math.min(x0, i * c); z0 = Math.min(z0, j * c); x1 = Math.max(x1, (i + 1) * c); z1 = Math.max(z1, (j + 1) * c); }
+    g.save(); g.clip(path);
+    g.globalAlpha = F.alpha; g.fillStyle = F.tint; g.fillRect(x0, z0, x1 - x0, z1 - z0); g.globalAlpha = 1;
+    const w = x1 - x0, h = z1 - z0, area = (w * h) / (ppu * ppu);
+    g.fillStyle = F.dot; g.strokeStyle = F.dot;
+    if (F.pattern === 'flowers') { for (let i = 0; i < area * 0.5; i++) { g.globalAlpha = 0.7; g.fillRect(x0 + rnd() * w, z0 + rnd() * h, ppu * 0.18, ppu * 0.18); } }
+    else if (F.pattern === 'needles' || F.pattern === 'chips' || F.pattern === 'sand' || F.pattern === 'soil') { g.globalAlpha = 0.45; for (let i = 0; i < area * 0.8; i++) g.fillRect(x0 + rnd() * w, z0 + rnd() * h, ppu * 0.3, ppu * 0.12); }
+    else if (F.pattern === 'patches') { g.globalAlpha = 0.5; for (let i = 0; i < area / 30; i++) blob(g, x0 + rnd() * w, z0 + rnd() * h, ppu * (0.8 + rnd() * 1.6), rnd); }
+    else if (F.pattern === 'rows' || F.pattern === 'furrows') { g.globalAlpha = 0.45; const st = (F.pattern === 'rows' ? 1.6 : 1.1) * ppu; for (let z = z0; z < z1; z += st) g.fillRect(x0, z, w, st * 0.45); }
+    else if (F.pattern === 'blanket') { // one big checked blanket laid on the grass at the district's centre
+      const half = Math.max(5, Math.min(F.inner * 0.95, 13)) * ppu, bx = F.cx * ppu - half, bz = F.cz * ppu - half, st = 2 * ppu;
+      g.globalAlpha = 0.25; g.fillStyle = '#000'; g.fillRect(bx + ppu * 0.3, bz + ppu * 0.4, half * 2, half * 2); g.globalAlpha = 1;
+      for (let z = 0, a = 0; z < half * 2; z += st, a++) for (let x = 0, b = 0; x < half * 2; x += st, b++) { g.fillStyle = (a + b) % 2 ? '#f4efe6' : F.dot; g.fillRect(bx + x, bz + z, Math.min(st, half * 2 - x), Math.min(st, half * 2 - z)); }
+      g.strokeStyle = '#a82a20'; g.lineWidth = ppu * 0.3; g.strokeRect(bx, bz, half * 2, half * 2);
+    }
+    else if (F.pattern === 'veins') { g.globalAlpha = 0.5; g.lineWidth = ppu * 0.12; for (let i = 0; i < area / 20; i++) { g.beginPath(); let x = x0 + rnd() * w, z = z0 + rnd() * h; g.moveTo(x, z); for (let k = 0; k < 5; k++) { x += (rnd() - 0.5) * ppu * 6; z += (rnd() - 0.5) * ppu * 6; g.lineTo(x, z); } g.stroke(); } }
+    else if (F.pattern === 'plates' || F.pattern === 'grid') { g.globalAlpha = F.pattern === 'plates' ? 0.35 : 0.3; g.lineWidth = ppu * 0.08; const st = (F.pattern === 'plates' ? 3 : 2) * ppu; for (let x = x0; x <= x1; x += st) { g.beginPath(); g.moveTo(x, z0); g.lineTo(x, z1); g.stroke(); } for (let z = z0; z <= z1; z += st) { g.beginPath(); g.moveTo(x0, z); g.lineTo(x1, z); g.stroke(); } }
+    else if (F.pattern === 'ring') { g.globalAlpha = 0.25; for (let i = 0; i < area / 25; i++) { g.beginPath(); g.arc(x0 + rnd() * w, z0 + rnd() * h, ppu * (1 + rnd() * 2), 0, Math.PI * 2); g.lineWidth = ppu * 0.15; g.stroke(); } }
+    g.globalAlpha = 1; g.restore();
+  });
+  // edges between regions: a soft line in the neighbouring district's edge colour
+  g.lineWidth = ppu * 0.35; g.lineCap = 'round';
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const r = grid[j * n + i];
+    if (i + 1 < n && grid[j * n + i + 1] !== r) { g.strokeStyle = floors[r].edge; g.globalAlpha = 0.55; g.beginPath(); g.moveTo((i + 1) * c, j * c); g.lineTo((i + 1) * c, (j + 1) * c); g.stroke(); }
+    if (j + 1 < n && grid[(j + 1) * n + i] !== r) { g.strokeStyle = floors[r].edge; g.globalAlpha = 0.55; g.beginPath(); g.moveTo(i * c, (j + 1) * c); g.lineTo((i + 1) * c, (j + 1) * c); g.stroke(); }
+  }
+  g.globalAlpha = 1;
 }
 
 function paintFloor(g, d, ppu, rnd) {

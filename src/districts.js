@@ -301,3 +301,187 @@ export const DISTRICTS = {
     { id: 'homes', name: 'HOMES', rank: 3, always: true, floor: { base: '#86b85e', pattern: 'lawn', line: '#93c46a', edge: '#c9c1ac' }, build: residential },
   ],
 };
+
+// ============================================================================
+// REGION DISTRICTS (themes without a road grid: Nature, Ant's Garden, Alien)
+// The map is split into 3–5 compact regions. Each region's district has:
+//   palette   — { kindId: weight } the generic scatter draws from inside it
+//   vignettes — which small scenes may appear in it
+//   floor     — how its ground is painted (pattern names in renderkit paintRegion)
+//   build(rng, ctx) — a signature layout; ctx gives region helpers:
+//       ctx.center {x,z}, ctx.inner (how far the centre is from the edge),
+//       ctx.point(margin) → a random spot at least `margin` inside the region, or null
+//       ctx.pond(x, z, r) → turns a circle into water (Lakeshore only)
+// ============================================================================
+
+export const NATURE_DISTRICT_KINDS = [
+  K({ id: 'reeds', name: 'reeds', tier: 0, r: 0.2, h: 0.9, parts: [
+    { s: 'cyl', d: [0.02, 0.03, 0.9, 4], p: [0, 0.45, 0], c: 0x6f8f3a }, { s: 'cyl', d: [0.02, 0.03, 0.75, 4], p: [0.08, 0.37, 0.05], r: [0.15, 0, 0.1], c: 0x6f8f3a },
+    { s: 'cyl', d: [0.04, 0.04, 0.18, 6], p: [0, 0.85, 0], c: 0x6b4a2a }, { s: 'cyl', d: [0.02, 0.03, 0.7, 4], p: [-0.07, 0.35, -0.04], r: [-0.15, 0, -0.1], c: 0x7f9f4a }] }),
+  K({ id: 'duck', name: 'duck', tier: 0, r: 0.2, h: 0.3, mobile: { speed: 0.9, flee: true }, parts: [
+    { s: 'sph', d: [0.16], k: [1.3, 0.8, 1], p: [0, 0.14, 0], c: 0xf5f5f5 }, { s: 'sph', d: [0.09], p: [0.15, 0.27, 0], c: 0x2e7d4f },
+    { s: 'box', d: [0.08, 0.03, 0.05], p: [0.25, 0.26, 0], c: 0xf2a31b }] }),
+  K({ id: 'lily', name: 'lily pad', tier: 0, r: 0.25, h: 0.05, parts: [
+    { s: 'cyl', d: [0.25, 0.25, 0.03, 8], p: [0, 0.03, 0], c: 0x4f9d43 }, { s: 'sph', d: [0.06], p: [0.05, 0.08, 0.03], c: 0xff9fc8 }] }),
+  K({ id: 'dock', name: 'wooden dock', tier: 3, r: 2.6, fitR: 2.2, h: 0.8, parts: [
+    { s: 'box', d: [5, 0.15, 1.6], p: [0, 0.5, 0], c: 0xb5834d }, { s: 'box', d: [5, 0.04, 0.06], p: [0, 0.58, -0.5], c: 0x8a5a33 },
+    { s: 'box', d: [5, 0.04, 0.06], p: [0, 0.58, 0.5], c: 0x8a5a33 },
+    { s: 'cyl', d: [0.1, 0.1, 0.9, 6], p: [2.3, 0.45, 0.7], c: 0x6b4a2a }, { s: 'cyl', d: [0.1, 0.1, 0.9, 6], p: [2.3, 0.45, -0.7], c: 0x6b4a2a },
+    { s: 'cyl', d: [0.1, 0.1, 0.9, 6], p: [0, 0.45, 0.7], c: 0x6b4a2a }, { s: 'cyl', d: [0.1, 0.1, 0.9, 6], p: [0, 0.45, -0.7], c: 0x6b4a2a }] }),
+  K({ id: 'corn', name: 'corn stalk', tier: 1, r: 0.35, h: 1.9, parts: [
+    { s: 'cyl', d: [0.04, 0.06, 1.8, 5], p: [0, 0.9, 0], c: 0x7aa83a }, { s: 'box', d: [0.6, 0.03, 0.12], p: [0.2, 1.0, 0], r: [0, 0, -0.5], c: 0x8cbf45 },
+    { s: 'box', d: [0.6, 0.03, 0.12], p: [-0.2, 1.3, 0], r: [0, 0, 0.5], c: 0x8cbf45 }, { s: 'cyl', d: [0.07, 0.07, 0.3, 6], p: [0.08, 1.45, 0], c: 0xf2c21b }] }),
+  K({ id: 'tractor', name: 'tractor', tier: 3, r: 1.8, fitR: 1.5, h: 2.2, parts: [
+    { s: 'box', d: [2.0, 0.8, 1.0], p: [0.2, 0.9, 0], c: 0xd8282f }, { s: 'box', d: [0.9, 1.0, 0.95], p: [-0.6, 1.7, 0], c: 0xd8282f },
+    { s: 'box', d: [0.8, 0.6, 0.97], p: [-0.6, 1.8, 0], c: 0x9cc6e0 },
+    { s: 'cyl', d: [0.65, 0.65, 0.35, 12], p: [-0.7, 0.65, 0.65], r: [PI / 2, 0, 0], c: 0x222222 }, { s: 'cyl', d: [0.65, 0.65, 0.35, 12], p: [-0.7, 0.65, -0.65], r: [PI / 2, 0, 0], c: 0x222222 },
+    { s: 'cyl', d: [0.38, 0.38, 0.25, 10], p: [0.95, 0.38, 0.55], r: [PI / 2, 0, 0], c: 0x222222 }, { s: 'cyl', d: [0.38, 0.38, 0.25, 10], p: [0.95, 0.38, -0.55], r: [PI / 2, 0, 0], c: 0x222222 },
+    { s: 'cyl', d: [0.07, 0.07, 0.8, 6], p: [0.8, 1.6, 0], c: 0x333333 }] }),
+  K({ id: 'barn', name: 'red barn', tier: 4, r: 4.6, fitR: 4.2, h: 7, parts: [
+    { s: 'box', d: [7, 4.2, 6], p: [0, 2.1, 0], c: 0xb8322a }, { s: 'gable', d: [7.4, 2.6, 6.4], p: [0, 4.2, 0], c: 0x5a4a44 },
+    { s: 'box', d: [2.4, 3.0, 0.1], p: [0, 1.5, 3.01], c: 0xf0e6d6 }, { s: 'box', d: [2.0, 2.6, 0.12], p: [0, 1.4, 3.02], c: 0x8a2a22 },
+    { s: 'box', d: [0.9, 0.9, 0.1], p: [0, 4.6, 3.01], c: 0xf0e6d6 }] }),
+];
+
+export const GARDEN_DISTRICT_KINDS = [
+  K({ id: 'carrot', name: 'carrot top', tier: 1, r: 0.42, h: 0.9, parts: [
+    { s: 'cone', d: [0.16, 0.3, 6], p: [0, 0.1, 0], r: [PI, 0, 0], c: 0xff8c1a }, { s: 'cyl', d: [0.02, 0.03, 0.7, 4], p: [0, 0.55, 0], r: [0.2, 0, 0.1], c: 0x4f9d43 },
+    { s: 'cyl', d: [0.02, 0.03, 0.75, 4], p: [0, 0.55, 0], r: [-0.2, 0, -0.15], c: 0x5fb24f }, { s: 'ico', d: [0.22], p: [0, 0.85, 0], c: 0x5fb24f }] }),
+  K({ id: 'lettuce', name: 'lettuce', tier: 2, r: 1.0, fitR: 0.9, h: 0.9, colors: [0x8ccf55, 0x6fbf45], parts: [
+    { s: 'dome', d: [0.95], k: [1, 0.8, 1], p: [0, 0, 0], c: '$' }, { s: 'ico', d: [0.55], p: [0, 0.6, 0], c: 0xb6e37a }] }),
+  K({ id: 'tomato', name: 'tomato plant', tier: 3, r: 1.6, fitR: 1.4, h: 3.4, parts: [
+    { s: 'cyl', d: [0.05, 0.06, 3.4, 5], p: [0, 1.7, 0], c: 0xc79a62 }, { s: 'ico', d: [0.9], p: [0, 1.8, 0], c: 0x3f8a3a },
+    { s: 'ico', d: [0.7], p: [0.5, 1.1, 0.3], c: 0x3f8a3a }, { s: 'sph', d: [0.25, 8, 5], p: [0.6, 1.5, 0.6], c: 0xe8303b },
+    { s: 'sph', d: [0.22, 8, 5], p: [-0.5, 1.2, 0.5], c: 0xe8303b }, { s: 'sph', d: [0.24, 8, 5], p: [0.1, 2.3, -0.7], c: 0xff6b3a }] }),
+  K({ id: 'pumpkin', name: 'pumpkin', tier: 4, r: 4.2, fitR: 4.0, h: 4.5, parts: [
+    { s: 'sph', d: [3.6, 14, 8], k: [1, 0.72, 1], p: [0, 2.4, 0], c: 0xf28c1a }, { s: 'cyl', d: [0.3, 0.4, 1.0, 6], p: [0, 5.0, 0], c: 0x6b8a3a },
+    { s: 'box', d: [7.3, 4.6, 0.25], p: [0, 2.4, 0], c: 0xd8761a }] }),
+  K({ id: 'bark', name: 'bark chip', tier: 0, r: 0.16, h: 0.06, colors: [0x7a5233, 0x8a5a33, 0x5a3a22], parts: [
+    { s: 'box', d: [0.3, 0.05, 0.16], p: [0, 0.025, 0], c: '$' }] }),
+  K({ id: 'twig', name: 'twig', tier: 1, r: 0.6, fitR: 0.5, h: 0.12, parts: [
+    { s: 'cyl', d: [0.04, 0.05, 1.2, 5], p: [0, 0.06, 0], r: [0, 0, PI / 2], c: 0x7a5233 }, { s: 'cyl', d: [0.025, 0.03, 0.4, 4], p: [0.2, 0.06, 0.14], r: [0, -0.8, PI / 2], c: 0x7a5233 }] }),
+  K({ id: 'glog', name: 'fallen log', tier: 4, r: 4.4, fitR: 3.8, h: 2.4, parts: [
+    { s: 'cyl', d: [1.15, 1.2, 8.8, 12], p: [0, 1.15, 0], r: [0, 0, PI / 2], c: 0x7a5233 }, { s: 'cyl', d: [0.95, 0.95, 0.05, 12], p: [4.42, 1.15, 0], r: [0, 0, PI / 2], c: 0xd9b27c },
+    { s: 'cyl', d: [0.95, 0.95, 0.05, 12], p: [-4.42, 1.15, 0], r: [0, 0, PI / 2], c: 0xd9b27c }, { s: 'ico', d: [0.5], p: [1.5, 2.2, 0.3], c: 0x5f9c43 }] }),
+];
+
+export const ALIEN_DISTRICT_KINDS = [
+  K({ id: 'padlight', name: 'pad beacon', tier: 0, r: 0.15, h: 0.25, parts: [
+    { s: 'cyl', d: [0.12, 0.15, 0.12, 8], p: [0, 0.06, 0], c: 0x4a4d55 }, { s: 'sph', d: [0.08], p: [0, 0.17, 0], c: 0xffd23f, e: 1 }] }),
+  K({ id: 'megacrystal', name: 'giant crystal', tier: 4, r: 4.0, fitR: 3.6, h: 9, parts: [
+    { s: 'cone', d: [1.6, 9, 6], p: [0, 4.5, 0], c: 0x7ff3e0, e: 1 }, { s: 'cone', d: [1.0, 5.5, 6], p: [1.8, 2.5, 0.6], r: [0, 0, -0.45], c: 0xff5ff0, e: 1 },
+    { s: 'cone', d: [1.1, 6, 6], p: [-1.7, 2.7, -0.5], r: [0.2, 0, 0.45], c: 0x9f7fff, e: 1 }, { s: 'cone', d: [0.8, 4, 6], p: [0.3, 1.8, 1.8], r: [0.5, 0, 0], c: 0x7ff3e0, e: 1 },
+    { s: 'dome', d: [2.6], k: [1, 0.35, 1], p: [0, 0, 0], c: 0x3f2a63 }] }),
+];
+
+const pickW = (rng, pal) => { let t = 0; for (const k in pal) t += pal[k]; let r = rng.next() * t; for (const k in pal) { r -= pal[k]; if (r <= 0) return k; } return Object.keys(pal)[0]; };
+
+export const REGION_DISTRICTS = {
+  nature: [
+    { id: 'meadow', name: 'MEADOW', rank: 0, start: true, vignettes: ['picnic'],
+      floor: { tint: '#9ccc62', alpha: 0.55, pattern: 'flowers', dot: '#fff4a8', edge: '#b99a6a' },
+      palette: { flower: 6, rabbit: 3, sbush: 3, pebble: 2, mush: 1, bush: 3, stump: 1, logbench: 1, fox: 1, deer: 1, youngoak: 1, boulder: 1 },
+      build(rng, ctx) { const out = []; for (let i = 0; i < 6; i++) { const p = ctx.point(2); if (!p) break; for (let j = 0; j < 8; j++) out.push({ k: 'flower', x: p.x + jitter(rng, 1.4), z: p.z + jitter(rng, 1.4) }); } return out; } },
+    { id: 'farm', name: 'FARMSTEAD', rank: 1, vignettes: ['pen', 'homestead', 'orchard'],
+      floor: { tint: '#c8c46a', alpha: 0.5, pattern: 'rows', dot: '#a99a4a', edge: '#8a6a3a' },
+      palette: { chicken: 4, hay: 3, sheep: 2, goat: 2, cow: 2, fruittree: 2, corn: 3, well: 1, post: 2, rail: 1, sbush: 1, cabin: 1, tractor: 1 },
+      build(rng, ctx) {
+        const out = [];
+        if (ctx.inner >= 7) out.push({ k: 'barn', x: ctx.center.x, z: ctx.center.z - 1, yaw: 0 });
+        const f = ctx.point(5); // a little cornfield
+        if (f) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) out.push({ k: 'corn', x: f.x - 2 + i * 1.3, z: f.z - 2 + j * 1.3, yaw: rng.next() * 6 });
+        const t = ctx.point(3); if (t) out.push({ k: 'tractor', x: t.x, z: t.z, yaw: rng.next() * 6 });
+        return out;
+      } },
+    { id: 'camp', name: 'CAMPGROUND', rank: 1, vignettes: ['campsite', 'picnic', 'lodge'],
+      floor: { tint: '#a9b86a', alpha: 0.45, pattern: 'patches', dot: '#b99a6a', edge: '#8a6a3a' },
+      palette: { tent: 3, campfire: 2, ptable: 2, woodpile: 2, cooler: 3, basket: 2, lantern: 2, outhouse: 1, logbench: 2, sign: 1, pine: 2, lodge: 1, cabin: 1 },
+      build(rng, ctx) { // a ring of tents round a fire
+        const out = []; const c = ctx.point(5); if (!c) return out;
+        out.push({ k: 'campfire', x: c.x, z: c.z });
+        for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2 + jitter(rng, 0.2); out.push({ k: 'tent', x: c.x + Math.cos(a) * 3.6, z: c.z + Math.sin(a) * 3.6, yaw: -a - PI / 2 }); }
+        for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2 + 0.5; out.push({ k: 'logbench', x: c.x + Math.cos(a) * 1.6, z: c.z + Math.sin(a) * 1.6, yaw: -a }); }
+        return out;
+      } },
+    { id: 'forest', name: 'DEEP FOREST', rank: 2, vignettes: ['lookout'],
+      floor: { tint: '#3f7a3a', alpha: 0.6, pattern: 'needles', dot: '#2f5a2a', edge: '#5f9c43' },
+      palette: { pine: 6, bigpine: 2, oak: 2, mush: 4, stump: 2, log: 2, fox: 2, deer: 2, bear: 1, boulder: 1, sbush: 2, rockform: 1 },
+      build(rng, ctx) { const out = []; for (let i = 0; i < 4; i++) { const p = ctx.point(3); if (!p) break; for (let j = 0; j < 5; j++) out.push({ k: 'pine', x: p.x + jitter(rng, 2.5), z: p.z + jitter(rng, 2.5) }); } return out; } },
+    { id: 'lake', name: 'LAKESHORE', rank: 2, vignettes: [],
+      floor: { tint: '#a8c87a', alpha: 0.45, pattern: 'sand', dot: '#d9c99a', edge: '#b99a6a' },
+      palette: { reeds: 5, duck: 3, lily: 2, rock: 2, boulder: 2, willow: 2, canoe: 2, pebble: 2, rockform: 1, fox: 1 },
+      build(rng, ctx) {
+        const out = []; const r = Math.min(ctx.inner - 3, 7);
+        if (r < 3) return out;
+        const c = ctx.center; ctx.pond(c.x, c.z, r);
+        for (let i = 0; i < 16; i++) { const a = rng.next() * PI * 2; out.push({ k: 'reeds', x: c.x + Math.cos(a) * (r + 0.4), z: c.z + Math.sin(a) * (r + 0.4) }); }
+        for (let i = 0; i < 5; i++) { const a = rng.next() * PI * 2, d = rng.next() * r * 0.7; out.push({ k: 'lily', x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d, water: true }); }
+        for (let i = 0; i < 3; i++) { const a = rng.next() * PI * 2, d = rng.next() * r * 0.6; out.push({ k: 'duck', x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d, water: true, home: r * 0.7 }); }
+        const a = rng.next() * PI * 2; // a dock reaching into the water
+        out.push({ k: 'dock', x: c.x + Math.cos(a) * (r - 1.6), z: c.z + Math.sin(a) * (r - 1.6), yaw: -a, water: true });
+        out.push({ k: 'canoe', x: c.x + Math.cos(a + 0.5) * (r + 1.8), z: c.z + Math.sin(a + 0.5) * (r + 1.8), yaw: -a });
+        return out;
+      } },
+  ],
+  garden: [
+    { id: 'picnic', name: 'PICNIC BLANKET', rank: 0, start: true, vignettes: ['picnicspill', 'anthill'],
+      floor: { tint: '#6aa84f', alpha: 0.35, pattern: 'blanket', dot: '#e8505b', edge: '#c0392b' },
+      palette: { crumb: 6, seed: 3, ant: 4, cookie: 3, berry: 3, cap: 2, acorn: 1, apple: 2, marble: 1, baseball: 1, teacup: 1, sand: 1 },
+      build(rng, ctx) { const out = []; for (let i = 0; i < 5; i++) { const p = ctx.point(2); if (!p) break; for (let j = 0; j < 7; j++) out.push({ k: pickW(rng, { crumb: 3, seed: 1, berry: 1 }), x: p.x + jitter(rng, 1.2), z: p.z + jitter(rng, 1.2) }); } const t = ctx.point(5); if (t) out.push({ k: 'teacup', x: t.x, z: t.z }); return out; } },
+    { id: 'flowers', name: 'FLOWER BED', rank: 1, vignettes: ['flowerbed', 'sunflowers', 'fairyring'],
+      floor: { tint: '#5a3a22', alpha: 0.5, pattern: 'soil', dot: '#3f2a18', edge: '#6aa84f' },
+      palette: { daisy: 5, tulip: 4, sprout: 3, ladybug: 3, butterfly: 2, clover: 3, dandelion: 2, sunflower: 2, tuft: 2, tallgrass: 1, stone: 1, pot: 1 },
+      build(rng, ctx) { const out = []; for (let i = 0; i < 3; i++) { const p = ctx.point(3); if (!p) break; const k = i % 2 ? 'tulip' : 'daisy'; for (let a = 0; a < 5; a++) for (let b = 0; b < 3; b++) out.push({ k, x: p.x - 2 + a, z: p.z - 1 + b }); } return out; } },
+    { id: 'veg', name: 'VEGETABLE PATCH', rank: 2, vignettes: [],
+      floor: { tint: '#6b4a2a', alpha: 0.55, pattern: 'furrows', dot: '#4f3520', edge: '#8a6440' },
+      palette: { carrot: 4, lettuce: 3, tomato: 2, snail: 2, caterpillar: 2, worm: 2, sprout: 2, leaf: 1, stone: 1, pumpkin: 1 },
+      build(rng, ctx) { // straight planting rows
+        const out = []; const c = ctx.point(6); if (!c) return out;
+        const rows = [['carrot', 1.0], ['lettuce', 2.1], ['tomato', 3.4], ['carrot', 1.0], ['lettuce', 2.1]];
+        let z = c.z - 5;
+        for (const [k, step] of rows) { for (let x = c.x - 5; x <= c.x + 5; x += step) out.push({ k, x, z }); z += step + 0.6; }
+        const p = ctx.point(5); if (p) out.push({ k: 'pumpkin', x: p.x, z: p.z });
+        return out;
+      } },
+    { id: 'woodpile', name: 'WOODPILE CORNER', rank: 3, vignettes: ['toys'],
+      floor: { tint: '#7a6a5a', alpha: 0.45, pattern: 'chips', dot: '#5a3a22', edge: '#8a6440' },
+      palette: { bark: 5, twig: 3, gpebble: 3, beetle: 3, spider: 2, brick: 2, bigbrick: 1, stone: 2, gmush: 2, fern: 2, leaf: 2, glog: 1, wcan: 1, trowel: 1, baseball: 1 },
+      build(rng, ctx) { const out = []; const p = ctx.point(5); if (p) out.push({ k: 'glog', x: p.x, z: p.z, yaw: rng.next() * PI }); for (let i = 0; i < 25; i++) { const q = ctx.point(0.5); if (q) out.push({ k: 'bark', x: q.x, z: q.z }); } return out; } },
+  ],
+  alien: [
+    { id: 'crystal', name: 'CRYSTAL FIELD', rank: 0, start: true, vignettes: [],
+      floor: { tint: '#3f2a63', alpha: 0.55, pattern: 'veins', dot: '#7ff3e0', edge: '#7ff3e0' },
+      palette: { shard: 6, critter: 4, crystals: 4, megacrystal: 1 },
+      build(rng, ctx) { const out = []; if (ctx.inner >= 6) out.push({ k: 'megacrystal', x: ctx.center.x, z: ctx.center.z }); for (let i = 0; i < 5; i++) { const p = ctx.point(2); if (!p) break; for (let j = 0; j < 6; j++) out.push({ k: j < 2 ? 'crystals' : 'shard', x: p.x + jitter(rng, 1.5), z: p.z + jitter(rng, 1.5) }); } return out; } },
+    { id: 'habitat', name: 'HABITAT RING', rank: 1, vignettes: [],
+      floor: { tint: '#8a7ab0', alpha: 0.45, pattern: 'ring', dot: '#c9c4d6', edge: '#c9c4d6' },
+      palette: { pod: 5, minirover: 3, rover: 2, lpod: 2, hab: 2, bigdome: 1 },
+      build(rng, ctx) { // domes round a big central dome
+        const out = []; const c = ctx.center; if (ctx.inner < 8) return out;
+        out.push({ k: 'bigdome', x: c.x, z: c.z });
+        for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2 + 0.3; out.push({ k: 'hab', x: c.x + Math.cos(a) * 9.5, z: c.z + Math.sin(a) * 9.5 }); }
+        return out;
+      } },
+    { id: 'pad', name: 'LANDING PAD', rank: 2, vignettes: [],
+      floor: { tint: '#5a5e6a', alpha: 0.6, pattern: 'plates', dot: '#ffd23f', edge: '#ffd23f' },
+      palette: { padlight: 5, cargo: 4, drone: 2, tank: 2, cargostack: 2, srocket: 2, lrocket: 1 },
+      build(rng, ctx) {
+        const out = []; const c = ctx.center; if (ctx.inner < 7) return out;
+        ctx.mark('pad', c.x, c.z, 5.5);
+        out.push({ k: 'lrocket', x: c.x, z: c.z });
+        for (let i = 0; i < 10; i++) { const a = (i / 10) * PI * 2; out.push({ k: 'padlight', x: c.x + Math.cos(a) * 5.8, z: c.z + Math.sin(a) * 5.8 }); }
+        for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2 + 0.6; out.push({ k: 'tank', x: c.x + Math.cos(a) * 8, z: c.z + Math.sin(a) * 8 }); }
+        return out;
+      } },
+    { id: 'lab', name: 'SCIENCE LAB', rank: 1, vignettes: [],
+      floor: { tint: '#4a5a7a', alpha: 0.5, pattern: 'grid', dot: '#7fb2ff', edge: '#7fb2ff' },
+      palette: { canister: 5, antenna: 3, dish: 2, solar: 3, comm: 1, radar: 1 },
+      build(rng, ctx) { // rows of solar panels and a line of dishes
+        const out = []; const c = ctx.point(6); if (!c) return out;
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) out.push({ k: 'solar', x: c.x - 3.6 + i * 3.6, z: c.z - 3 + j * 3, yaw: 0 });
+        const d = ctx.point(4); if (d) for (let i = 0; i < 3; i++) out.push({ k: 'dish', x: d.x - 2.6 + i * 2.6, z: d.z, yaw: 0.4 });
+        const r = ctx.point(5); if (r) out.push({ k: 'radar', x: r.x, z: r.z });
+        return out;
+      } },
+  ],
+};

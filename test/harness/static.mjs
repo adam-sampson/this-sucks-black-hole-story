@@ -80,7 +80,8 @@ for (const m of maps) {
       let ov = 0; for (const k in mix[i].c) ov += Math.min(mix[i].c[k], mix[j].c[k] || 0);
       if (ov > maxOv) { maxOv = ov; pair = mix[i].id + '/' + mix[j].id; }
     }
-    const unreachD = L.districts.filter((d) => !d.blocks.some((b) => reachable((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, Math.max(b[2] - b[0], b[3] - b[1]) / 2 + 1))).length;
+    // a district is reachable if any of its objects can be reached
+    const unreachD = L.districts.filter((d) => !objs.some((o) => o.scene === 'd:' + d.id && reachable(o.x, o.z, o.foot + 1))).length;
     distInfo = { n: mix.length, maxOv: +maxOv.toFixed(2), pair, unreachD };
   }
   const sceneShare = nonTiny.length ? nonTiny.filter((o) => o.scene).length / nonTiny.length : 0;

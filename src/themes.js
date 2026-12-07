@@ -5,7 +5,7 @@
 // Shapes: box [w,h,d] · cyl [rTop,rBot,h,segs?] · cone [r,h,segs?] · sph [r]
 //         ico [r] · dome [r] · torus [R,tube]
 // ============================================================================
-import { CITY_DISTRICT_KINDS } from './districts.js';
+import { CITY_DISTRICT_KINDS, NATURE_DISTRICT_KINDS, GARDEN_DISTRICT_KINDS, ALIEN_DISTRICT_KINDS } from './districts.js';
 const PI = Math.PI;
 const wheel = (x, z, rr = 0.22, y = rr) => ({ s: 'cyl', d: [rr, rr, 0.14, 10], p: [x, y, z], r: [PI / 2, 0, 0], c: 0x222222 });
 
@@ -194,7 +194,7 @@ const GARDEN = {
     { id: 'acorn', name: 'acorn', tier: 2, r: 0.7, h: 1.4, place: 'any', weight: 3, parts: [
       { s: 'sph', d: [0.55], k: [1, 1.3, 1], p: [0, 0.7, 0], c: 0xb07a3a }, { s: 'cyl', d: [0.62, 0.55, 0.3, 9], p: [0, 1.25, 0], c: 0x6e4a2a }] },
     { id: 'cap', name: 'bottle cap', tier: 2, r: 1.1, h: 0.45, place: 'any', weight: 2, colors: [0xd8282f, 0xc0c0c8, 0x2e8b57, 0xf2b134], parts: [
-      { s: 'cyl', d: [1, 1, 0.4, 16], p: [0, 0.2, 0], c: '$' }] },
+      { s: 'cyl', d: [1, 1, 0.4, 12], p: [0, 0.2, 0], c: '$' }] },
     { id: 'worm', name: 'worm', tier: 2, r: 1.0, h: 0.35, place: 'any', weight: 2, mobile: { speed: 0.7, flee: true }, parts: [
       { s: 'cyl', d: [0.17, 0.17, 2, 8], p: [0, 0.18, 0], r: [0, 0, PI / 2], c: 0xe89aa0 }] },
     // tier 3
@@ -287,6 +287,9 @@ const ALIEN = {
 };
 
 CITY.kinds.push(...CITY_DISTRICT_KINDS);
+NATURE.kinds.push(...NATURE_DISTRICT_KINDS);
+GARDEN.kinds.push(...GARDEN_DISTRICT_KINDS);
+ALIEN.kinds.push(...ALIEN_DISTRICT_KINDS);
 export const THEMES = { city: CITY, nature: NATURE, garden: GARDEN, alien: ALIEN };
 export const THEME_IDS = ['city', 'nature', 'garden', 'alien'];
 
@@ -501,8 +504,8 @@ NATURE.trail = { post: 'post', lamp: 'lantern', sign: 'sign', postGap: 2.6, lamp
       { s: 'box', d: [0.04, 0.2, 0.3], p: [0.18, 0.1, 0], c: 0x4f8a2a },
       { s: 'cyl', d: [0.01, 0.01, 0.45, 4], p: [0.32, 0.45, 0.05], r: [0.2, 0, 1.0], c: 0x4f8a2a }, { s: 'cyl', d: [0.01, 0.01, 0.45, 4], p: [0.32, 0.45, -0.05], r: [-0.2, 0, 1.0], c: 0x4f8a2a }] },
     { id: 'caterpillar', name: 'caterpillar', tier: 1, r: 0.6, h: 0.32, place: 'cluster', weight: 2, mobile: { speed: 0.35, flee: false }, parts: [
-      ...[-0.45, -0.22, 0, 0.22].map((x, i) => ({ s: 'sph', d: [0.13], p: [x, 0.13 + (i % 2) * 0.03, 0], c: i % 2 ? 0x7ac04a : 0x5a9a38 })),
-      { s: 'sph', d: [0.15], p: [0.46, 0.17, 0], c: 0x3f7a2a },
+      ...[-0.45, -0.22, 0, 0.22].map((x, i) => ({ s: 'sph', d: [0.13, 7, 4], p: [x, 0.13 + (i % 2) * 0.03, 0], c: i % 2 ? 0x7ac04a : 0x5a9a38 })),
+      { s: 'sph', d: [0.15, 7, 5], p: [0.46, 0.17, 0], c: 0x3f7a2a },
       { s: 'cyl', d: [0.012, 0.012, 0.18, 4], p: [0.52, 0.34, 0.05], r: [0.3, 0, -0.3], c: BLK }, { s: 'cyl', d: [0.012, 0.012, 0.18, 4], p: [0.52, 0.34, -0.05], r: [-0.3, 0, -0.3], c: BLK }] },
     { id: 'tulip', name: 'tulip', tier: 1, r: 0.3, h: 1.35, place: 'cluster', weight: 3, colors: [0xe8505b, 0xff8fc8, 0xf2c21b, 0x9b6bd6], parts: [
       { s: 'cyl', d: [0.03, 0.03, 1.05, 5], p: [0, 0.52, 0], c: G }, { s: 'sph', d: [0.14], k: [0.6, 2.4, 0.25], p: [0.1, 0.38, 0], r: [0, 0, -0.3], c: GD },
@@ -531,7 +534,7 @@ NATURE.trail = { post: 'post', lamp: 'lantern', sign: 'sign', postGap: 2.6, lamp
     { id: 'brick', name: 'toy brick', tier: 2, r: 1.0, h: 0.85, place: 'any', weight: 2, colors: [0xd8281e, 0x2d5fa8, 0xf2c21b, 0x2e8b57], parts: [
       { s: 'box', d: [1.8, 0.65, 0.9], p: [0, 0.325, 0], c: '$' }, ...studs([-0.675, -0.225, 0.225, 0.675], [-0.225, 0.225], 0.72, 0.16, 0.15)] },
     { id: 'worm', name: 'worm', tier: 2, r: 1.0, h: 0.3, place: 'any', weight: 1, mobile: { speed: 0.6, flee: true }, parts:
-      Array.from({ length: 7 }, (_, i) => ({ s: 'sph', d: [0.15], p: [-0.9 + i * 0.3, 0.14, Math.sin(i * 0.9) * 0.18], c: i === 6 ? 0xd9808a : 0xe89aa0 })) },
+      Array.from({ length: 7 }, (_, i) => ({ s: 'sph', d: [0.15, 7, 4], p: [-0.9 + i * 0.3, 0.14, Math.sin(i * 0.9) * 0.18], c: i === 6 ? 0xd9808a : 0xe89aa0 })) },
     { id: 'anthill', name: 'anthill', tier: 2, r: 1.3, h: 1.0, place: 'any', weight: 1, scatter: false, parts: [
       { s: 'cone', d: [1.3, 1.0, 12], p: [0, 0.5, 0], c: 0x9a7048 }, { s: 'sph', d: [0.12], k: [1, 0.4, 1], p: [0, 0.98, 0], c: 0x2b1a10 },
       { s: 'ico', d: [0.12], p: [0.9, 0.08, 0.5], c: 0xb08a5a }, { s: 'ico', d: [0.1], p: [-0.7, 0.07, 0.8], c: 0xb08a5a }, { s: 'ico', d: [0.1], p: [0.2, 0.07, -1.1], c: 0xb08a5a }] },

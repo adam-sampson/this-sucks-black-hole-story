@@ -382,6 +382,7 @@ export class Game {
   }
 
   inWater(x, z) {
+    for (const pd of this.level.ponds || []) if ((x - pd.x) ** 2 + (z - pd.z) ** 2 < pd.r * pd.r) return true;
     const rv = this.level.river;
     if (!rv) return false;
     let best = 1e9;
