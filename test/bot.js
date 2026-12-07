@@ -2,7 +2,7 @@
 window.__runBot = (maxTime = 900, dt = 1 / 30, opts = {}) => {
   const g = window.__bhs.game;
   const P = g.player;
-  let target = null, retarget = 0, stuckFlag = false, alarmAt = 0, crateNow = null, crateStill = 0, crateLast = null, fleeDir = null; const crateBad = new Set();
+  let target = null, retarget = 0, stuckFlag = false, alarmAt = 0, crateNow = null, crateStill = 0, crateLast = null, fleeDir = null, crateRestUntil = 0; const crateBad = new Set();
   g.ui.showStuck = () => { stuckFlag = true; };
   g.ui.showResult = () => {};
   g.ui.toast = () => {}; g.ui.tip = () => {};
@@ -14,7 +14,10 @@ window.__runBot = (maxTime = 900, dt = 1 / 30, opts = {}) => {
       const d = g.doors.vault;
       if (d.open) return { x: g.beacon.x, z: g.beacon.z };
       for (const lv of g.levers) if (lv.def.group === 'vault' && !lv.open && Math.round(P.r * 10) >= lv.rating) return { x: lv.x, z: lv.z };
-      for (const pl of g.plates) if (!pl.pressed && Math.round(P.r * 10) >= g.plateWeight) {
+      // if crate work has gone nowhere for 20 s, go and eat for 15 s, then try again bigger
+      if (g.time - lastGrow > 20 && g.time > crateRestUntil + 20) crateRestUntil = g.time + 15;
+      if (g.time < crateRestUntil) {} // on a break from crates: fall through to food
+      else for (const pl of g.plates) if (!pl.pressed && Math.round(P.r * 10) >= g.plateWeight) {
         // use a crate that is still moving; if one sits still for 8 s while we pull it, try another
         const crates = g.objects.filter((o) => o.crate && o.state < 2);
         let crate = crates.find((o) => o === crateNow && !(crateStill > 8)) || crates.find((o) => !crateBad.has(o)) || crates[0];

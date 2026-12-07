@@ -50,6 +50,13 @@ h2 { margin: 0 0 2px; font-size: 28px; font-weight: 800; letter-spacing: -0.02em
 .levelcard { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; border: 0; border-radius: var(--hr); padding: 12px 14px; margin-bottom: 8px;
   background: rgba(255,255,255,0.05); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); min-height: 64px; }
 .levelcard:last-child { margin-bottom: 0; }
+.levelcard.locked { opacity: 0.45; cursor: default; }
+.levelcard.tipcard { border: 1px dashed var(--accent); background: transparent; }
+.levelcard.locked:hover { background: inherit; }
+.stagehead { font: 700 12px/1 var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 14px 4px 8px; }
+.stagehead:first-child { margin-top: 2px; }
+.card.scrolly { max-height: min(62vh, 560px); overflow-y: auto; }
+.campstars { font-size: 15px; font-weight: 600; color: var(--accent); margin-left: 8px; }
 .levelcard:hover { background: rgba(255,255,255,0.08); }
 .levelcard .num { width: 42px; height: 42px; border-radius: 50%; background: #000; box-shadow: 0 0 0 1.5px #fff4dc, 0 0 10px rgba(255,180,100,0.6); display: grid; place-items: center; font-weight: 800; font-size: 17px; flex: none; }
 .levelcard .t { font-weight: 700; font-size: 17px; } .levelcard .d { color: var(--dim); font-size: 14px; }
@@ -139,7 +146,8 @@ body:not(.touch) #dashBtn { width: 64px; height: 64px; font-size: 12px; }
   <div class="hole-art"><i class="crumb"></i><i class="crumb b"></i><i class="crumb c"></i></div>
   <div class="logo"><span class="big">THIS SUCKS</span><span class="sub">A Black Hole Story</span></div>
   <div class="menu">
-    <button class="btn" id="goTutorial">Tutorial levels</button>
+    <button class="btn" id="goCampaign">Campaign</button>
+    <button class="btn alt" id="goTutorial">Tutorial levels</button>
     <button class="btn alt" id="goExpedition">Expedition</button>
     <button class="btn ghost small" id="goSettings">Settings</button>
   </div>
@@ -150,6 +158,13 @@ body:not(.touch) #dashBtn { width: 64px; height: 64px; font-size: 12px; }
 <div class="screen hidden" id="scrTutorials">
   <h2>Tutorial levels</h2>
   <div class="card" id="tutList"></div>
+  <div class="row"><button class="btn ghost small" data-back>Back</button></div>
+</div>
+
+<!-- campaign -->
+<div class="screen hidden" id="scrCampaign">
+  <h2>Campaign <span class="campstars" id="campStars"></span></h2>
+  <div class="card scrolly" id="campList"></div>
   <div class="row"><button class="btn ghost small" data-back>Back</button></div>
 </div>
 
@@ -171,7 +186,7 @@ body:not(.touch) #dashBtn { width: 64px; height: 64px; font-size: 12px; }
   <h2>Settings</h2>
   <div class="card">
     <div class="field"><label>Graphics</label><div class="chips" id="chQuality"></div></div>
-    <div class="field"><label>Rival</label><div class="chips" id="chDiff"></div></div>
+    <div class="field"><label>Difficulty</label><div class="chips" id="chDiff"></div><p class="hint" style="text-align:left;margin:6px 0 0">The rival and Expedition maps. Campaign levels set their own.</p></div>
     <div class="field"><label>Sound</label><div class="chips" id="chSound"></div></div>
     <div class="field"><label>Progress</label><button class="chip" id="resetProg">Reset stars</button></div>
     <p class="hint" style="text-align:left">Keyboard: WASD or arrows to move, Space to dash, Esc to pause. Mouse: hold to steer, right-click to dash. Touch: drag anywhere.</p>

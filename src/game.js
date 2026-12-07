@@ -55,7 +55,7 @@ export class Game {
   load(level, meta = {}) {
     this.dispose();
     this.level = level; this.meta = meta;
-    this.diff = DIFFICULTY[this.difficulty] || DIFFICULTY.normal;
+    this.diff = DIFFICULTY[level.rivalDifficulty || this.difficulty] || DIFFICULTY.normal; // campaign levels set their own
     if (level.rivalGrace != null) this.diff = { ...this.diff, grace: level.rivalGrace };
     this.pHist = [];
     const T = this.T = THEMES[level.theme];
@@ -432,7 +432,8 @@ export class Game {
       const dEdge = Math.max(0, d - o.foot * 0.5);
       if (dEdge < R && o.w <= P && !o.locked) {
         const f = 1 - dEdge / R;
-        const strength = clamp((P - o.w) / (o.w + 3) + 0.35, 0.35, 1.5);
+        // just strong enough should still visibly move it (a crate at exactly your Pull used to barely creep)
+        const strength = clamp((P - o.w) / (o.w + 3) + 0.55, 0.55, 1.5);
         const acc = CFG.pullAccel * f * f * strength * (isPlayer ? 1 : 0.6);
         o.vx += (dx / d) * acc * dt; o.vz += (dz / d) * acc * dt;
         if (!fits && d < h.r * 0.7) { o.vx *= 0.82; o.vz *= 0.82; }
@@ -721,6 +722,7 @@ export class Game {
       if (pl.crate) continue;
       this.query(pl.x, pl.z, pl.r + 2, (o) => {
         if (pl.crate || o.state >= 2 || o.wall || o.w < this.plateWeight || o.w >= 999) return;
+        if (o.mobile && o.pulledT <= 0) return; // passing traffic and animals don't count; only things you drag there
         if (Math.hypot(o.x - pl.x, o.z - pl.z) < pl.r * 0.8) {
           pl.crate = o; o.locked = true; o.x = pl.x; o.z = pl.z; o.vx = o.vz = 0; o.y = 0.12; o.tiltAng = 0;
           this.gridMove(o); this.writeMatrix(o);

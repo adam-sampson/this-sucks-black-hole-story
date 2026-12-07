@@ -38,6 +38,15 @@ ur = cnt(lambda r: r['unreachable'] == 0 and r['leverBad'] == 0, R)
 add(10, 'Reachability', ur == nS, f"{ur}/{nS} maps fully reachable", 'all', '; '.join(f"{r['theme']} {r['goal']} {r['size']} seed {r['seed']}" for r in R if r['unreachable'] or r['leverBad'])[:300])
 sc = {t: st.median([r['sceneShare'] for r in R if r['theme'] == t]) for t in ['city', 'nature', 'garden', 'alien']}
 add(11, 'Scene share', min(sc.values()) >= 0.5, ', '.join(f"{t} {int(v*100)}%" for t, v in sc.items()), '50%+ in every theme')
+# C: campaign — every level won, and difficulty climbs by stage
+CP = sorted([r for r in PL if r.get('campaign')], key=lambda r: r['campaign'])
+if CP:
+    stage = lambda n: 'early' if n <= 8 else 'middle' if n <= 15 else 'late'
+    med = {g: st.median([human(r) for r in CP if stage(r['campaign']) == g and r.get('won')] or [0]) for g in ['early', 'middle', 'late']}
+    cwon = sum(1 for r in CP if r.get('won'))
+    rising = med['early'] < med['middle'] < med['late']
+    add('C', 'Campaign', cwon == len(CP) and rising, f"bot won {cwon}/{len(CP)}; median person-minutes early {med['early']:.1f}, middle {med['middle']:.1f}, late {med['late']:.1f}",
+        'all won; each stage longer than the last', 'per level: ' + ', '.join(f"{r['campaign']}:{human(r):.1f}{'' if r.get('won') else '✗'}" for r in CP))
 DR = [r for r in R if r.get('dist')]
 if DR:
     bad = [r for r in DR if r['dist']['n'] < 3 or r['dist']['maxOv'] > 0.4 or r['dist']['unreachD']]

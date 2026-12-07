@@ -6,7 +6,7 @@ export class UI {
     this.toastsEl = $('toasts');
     this.handlers = {};
     this.lastHud = {};
-    this.screens = ['scrTitle', 'scrTutorials', 'scrExpedition', 'scrSettings', 'scrPause', 'scrStuck', 'scrResult'];
+    this.screens = ['scrTitle', 'scrTutorials', 'scrCampaign', 'scrExpedition', 'scrSettings', 'scrPause', 'scrStuck', 'scrResult'];
     $('tipOk').onclick = () => this.hideTip();
     $('pauseBtn').onclick = () => this.pause();
     $('dashBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.handlers.dash?.(); });

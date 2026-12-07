@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { Game } from './game.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
-import { TUTORIALS, buildTutorial, buildExpedition } from './levels.js';
+import { TUTORIALS, buildTutorial, buildExpedition, CAMPAIGN, buildCampaign, campaignId } from './levels.js';
 import { randomSeed } from './rng.js';
 import { initAudio, setSound } from './audio.js';
 import { THEMES, THEME_IDS } from './themes.js';
@@ -60,11 +60,13 @@ applyQuality(quality);
 setSound(save.data.settings.sound);
 
 // ---- level flow -------------------------------------------------------------
-let current = null; // { type: 'tutorial', idx } | { type: 'expedition', params }
+let current = null; // { type: 'tutorial', idx } | { type: 'campaign', n } | { type: 'expedition', params }
 function startLevel(spec) {
   current = spec;
   ui.clearToasts(); ui.hideTip();
-  const level = spec.type === 'tutorial' ? buildTutorial(TUTORIALS[spec.idx]) : buildExpedition(spec.params);
+  const level = spec.type === 'tutorial' ? buildTutorial(TUTORIALS[spec.idx])
+    : spec.type === 'campaign' ? buildCampaign(CAMPAIGN.find((c) => c.n === spec.n))
+    : buildExpedition(spec.params, save.data.settings.difficulty || 'normal');
   game.load(level);
   input.enabled = true;
   ui.showHud();
@@ -76,6 +78,7 @@ function toMenu(id = 'scrTitle') {
   input.enabled = false;
   input.reset();
   if (id === 'scrTutorials') renderTutorials();
+  if (id === 'scrCampaign') renderCampaign();
   ui.show(id);
 }
 
@@ -90,6 +93,38 @@ function renderTutorials() {
     b.onclick = () => startLevel({ type: 'tutorial', idx: i });
     el.appendChild(b);
   });
+}
+
+// campaign: level 4 is open from the start; each win unlocks the next
+const campaignOpen = (n) => n === CAMPAIGN[0].n || (save.data.stars[campaignId(n - 1)] || 0) > 0;
+const GOAL_ICON = { devour: 'Devour', biggame: 'Big Game', breach: 'Breach', predator: 'Predator' };
+function renderCampaign() {
+  const el = document.getElementById('campList');
+  el.innerHTML = '';
+  let stage = null;
+  for (const c of CAMPAIGN) {
+    if (c.stage !== stage) {
+      stage = c.stage;
+      const h = document.createElement('div'); h.className = 'stagehead';
+      h.textContent = { early: 'Early', middle: 'Middle', late: 'Late' }[stage];
+      el.appendChild(h);
+    }
+    const s = save.data.stars[campaignId(c.n)] || 0, open = campaignOpen(c.n);
+    const b = document.createElement('button');
+    b.className = 'levelcard' + (open ? '' : ' locked');
+    b.disabled = !open;
+    b.innerHTML = `<div class="num">${c.n}</div><div><div class="t">${c.name}</div><div class="d">${THEMES[c.opts.theme].name} · ${GOAL_ICON[c.opts.goal]} · ${open ? c.blurb : 'Win level ' + (c.n - 1) + ' to unlock'}</div></div><div class="stars">${open ? '★'.repeat(s) + `<span style="opacity:.2">${'★'.repeat(3 - s)}</span>` : '🔒'}</div>`;
+    if (open) b.onclick = () => startLevel({ type: 'campaign', n: c.n });
+    el.appendChild(b);
+  }
+  if (!TUTORIALS.some((t) => save.data.stars[t.id])) { // new players: point them at the tutorials first
+    const tip = document.createElement('button'); tip.className = 'levelcard tipcard';
+    tip.innerHTML = '<div class="num">?</div><div><div class="t">New here?</div><div class="d">The three tutorial levels teach moving, switches and growing. They take about 10 minutes.</div></div>';
+    tip.onclick = () => toMenu('scrTutorials');
+    el.prepend(tip);
+  }
+  const total = CAMPAIGN.reduce((a, c) => a + (save.data.stars[campaignId(c.n)] || 0), 0);
+  document.getElementById('campStars').textContent = `${total} / ${CAMPAIGN.length * 3} ★`;
 }
 
 function renderExpedition() {
@@ -108,6 +143,7 @@ function renderSettings() {
 }
 
 document.getElementById('goTutorial').onclick = () => toMenu('scrTutorials');
+document.getElementById('goCampaign').onclick = () => toMenu('scrCampaign');
 document.getElementById('goExpedition').onclick = () => { renderExpedition(); toMenu('scrExpedition'); };
 document.getElementById('goSettings').onclick = () => { renderSettings(); toMenu('scrSettings'); };
 document.getElementById('seedDice').onclick = () => { document.getElementById('seedIn').value = randomSeed(); };
@@ -121,7 +157,7 @@ document.getElementById('expStart').onclick = () => {
 ui.on('pause', () => { if (!game.running) return; game.paused = true; input.reset(); ui.show('scrPause'); });
 document.getElementById('pResume').onclick = () => { game.paused = false; ui.showHud(); };
 document.getElementById('pRestart').onclick = () => startLevel(current);
-document.getElementById('pQuit').onclick = () => toMenu(current?.type === 'tutorial' ? 'scrTutorials' : 'scrTitle');
+document.getElementById('pQuit').onclick = () => toMenu(current?.type === 'tutorial' ? 'scrTutorials' : current?.type === 'campaign' ? 'scrCampaign' : 'scrTitle');
 
 ui.on('stuck', () => { game.paused = true; input.reset(); });
 document.getElementById('sRestart').onclick = () => startLevel(current);
@@ -131,8 +167,8 @@ document.getElementById('sQuit').onclick = () => toMenu('scrTitle');
 ui.on('dash', () => game.tryDash());
 ui.on('result', (r) => {
   input.enabled = false;
-  if (current?.type === 'tutorial' && r.win) {
-    const id = TUTORIALS[current.idx].id;
+  if ((current?.type === 'tutorial' || current?.type === 'campaign') && r.win) {
+    const id = current.type === 'tutorial' ? TUTORIALS[current.idx].id : campaignId(current.n);
     save.data.stars[id] = Math.max(save.data.stars[id] || 0, r.stars);
     save.write();
   }
@@ -142,14 +178,20 @@ const origShowResult = ui.showResult.bind(ui);
 ui.showResult = (r) => {
   if (current?.type === 'tutorial') {
     const last = current.idx >= TUTORIALS.length - 1;
-    r.nextLabel = last ? 'Try Expedition' : 'Next level';
+    r.nextLabel = last ? 'Start the campaign' : 'Next level';
+  } else if (current?.type === 'campaign') {
+    const next = CAMPAIGN.find((c) => c.n === current.n + 1);
+    r.nextLabel = next ? (r.win || campaignOpen(next.n) ? 'Next level' : 'Campaign') : 'Campaign';
   } else r.nextLabel = 'New map';
   origShowResult(r);
 };
 document.getElementById('rNext').onclick = () => {
   if (current?.type === 'tutorial') {
     if (current.idx < TUTORIALS.length - 1) startLevel({ type: 'tutorial', idx: current.idx + 1 });
-    else { renderExpedition(); toMenu('scrExpedition'); }
+    else toMenu('scrCampaign');
+  } else if (current?.type === 'campaign') {
+    const next = CAMPAIGN.find((c) => c.n === current.n + 1);
+    if (next && campaignOpen(next.n)) startLevel({ type: 'campaign', n: next.n }); else toMenu('scrCampaign');
   } else {
     const seed = randomSeed();
     document.getElementById('seedIn').value = seed;
@@ -157,7 +199,8 @@ document.getElementById('rNext').onclick = () => {
   }
 };
 document.getElementById('rRetry').onclick = () => startLevel(current);
-document.getElementById('rMenu').onclick = () => toMenu(current?.type === 'tutorial' ? 'scrTutorials' : 'scrTitle');
+const menuFor = () => (current?.type === 'tutorial' ? 'scrTutorials' : current?.type === 'campaign' ? 'scrCampaign' : 'scrTitle');
+document.getElementById('rMenu').onclick = () => toMenu(menuFor());
 
 addEventListener('pointerdown', initAudio, { capture: true });
 addEventListener('keydown', initAudio, { capture: true });

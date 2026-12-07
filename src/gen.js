@@ -64,7 +64,7 @@ export function generate(opts) {
     theme: opts.theme, goal, W, seed: opts.seed, name: opts.name || null,
     objects: [], levers: [], plates: [], doors: {}, vault: null, rival: null,
     river: null, start: null, paint, tips: opts.tips || [],
-    devourTarget: opts.devourTarget ?? CFG.devourTarget, parTime: opts.parTime || 420,
+    devourTarget: opts.devourTarget ?? CFG.devourTarget, parTime: opts.parTime || 420, rivalDifficulty: opts.rivalDifficulty || null,
     landmarkIndex: -1, check: null,
   };
 
@@ -228,13 +228,13 @@ export function generate(opts) {
     const gate = opts.gate || rng.pick(['lever', 'plate', 'both']);
     const [nx, nz] = box.nrm, tx = -nz, tz = nx;
     const req = [];
-    if (gate === 'lever' || gate === 'both') {
+    if (gate === 'lever' || gate === 'both' || gate === 'all') {
       // the switch sits inside, protected; gravity reaches it through the field
       const lx = vx + nx * (L / 2 - 1.8) + tx * 2.4, lz = vz + nz * (L / 2 - 1.8) + tz * 2.4;
       level.levers.push({ id: 'L0', x: lx, z: lz, rating: 0, group: gid, face: [nx, nz] });
       req.push('L0');
     }
-    if (gate === 'plate' || gate === 'both') {
+    if (gate === 'plate' || gate === 'both' || gate === 'all') {
       const px = box.face.x + nx * 6.5 - tx * 3.5, pz = box.face.z + nz * 6.5 - tz * 3.5;
       level.plates.push({ id: 'P0', x: px, z: pz, group: gid });
       markArea(px, pz, 2.8, 2); req.push('P0');
@@ -248,6 +248,10 @@ export function generate(opts) {
         addObj('crate', cx, cz, { yaw: rng.range(0, 1.5), crate: true });
         markArea(cx, cz, 2.2, 2); placed++;
       }
+    }
+    if (gate === 'all') { // chained: a second switch out in the open, well away from the vault
+      const sp = reserveSpot(10, 2.5, 400, [{ x: vx, z: vz, r: W * 0.3 }, ...avoidList]);
+      if (sp) { level.levers.push({ id: 'L1', x: sp.x, z: sp.z, rating: 0, group: gid, face: [0, 1], outside: true }); markArea(sp.x, sp.z, 2.2, 2); req.push('L1'); }
     }
     level.doors[gid] = { requires: req, open: false };
     gateSpec = gate;
@@ -630,7 +634,8 @@ export function generate(opts) {
   const sReg = regionFor(start.x, start.z);
   const t0p = sReg ? Object.keys(sReg.def.palette).map((id) => K[id]).filter((k) => k && k.tier === 0 && !k.mobile) : [];
   const t0 = t0p.length ? t0p : T.kinds.filter((k) => k.tier === 0 && !k.mobile && k.scatter !== false);
-  for (let i = 0, placed = 0; i < 300 && placed < 34; i++) {
+  const startN = Math.round(34 * (opts.startFood ?? 1));
+  for (let i = 0, placed = 0; i < 300 + startN * 4 && placed < startN; i++) {
     const a = rng.range(0, Math.PI * 2), d = rng.range(1.0, 7);
     const x = start.x + Math.cos(a) * d, z = start.z + Math.sin(a) * d;
     const k = rng.pick(t0);
@@ -650,7 +655,7 @@ export function generate(opts) {
       const cnt = {}, fit = {};
       for (const o of level.objects) { const k = K[o.kind]; if (!k || k.wall || k.pylon || o.crate || o.landmark || o.caged || o.treasure) continue; cnt[o.kind] = (cnt[o.kind] || 0) + 1; fit[o.kind] = Math.min(fit[o.kind] ?? 1e9, fitROf(k, o.s)); }
       const fits = level.objects.filter((o) => { const k = K[o.kind]; return k && !k.wall && !k.pylon && !o.crate && !o.landmark && !o.caged && !o.treasure; }).map((o) => fitROf(K[o.kind], o.s)).sort((a, b) => a - b);
-      let worst = 1.5, lo = 0, hi = 0;
+      let worst = opts.gapMax ?? 1.5, lo = 0, hi = 0;
       for (let i = 1; i < fits.length; i++) { const r = fits[i] / Math.max(fits[i - 1], CFG.startRadius * CFG.fitRatio); if (r > worst) { worst = r; lo = fits[i - 1]; hi = fits[i]; } }
       if (!hi) break;
       const target = Math.sqrt(Math.max(lo, CFG.startRadius * CFG.fitRatio) * hi);
@@ -730,7 +735,7 @@ export function generate(opts) {
   // ratings sit at a point along the size range (geometric), e.g. 0.5 → ~2.4 m
   const rAlong = (p) => CFG.startRadius * Math.pow(curve.maxR / CFG.startRadius, p);
   for (const lv of level.levers) {
-    const p = lv.cage ? rng.range(0.32, 0.42) : (opts.leverP ?? 0.8);
+    const p = lv.cage ? rng.range(0.32, 0.42) : (opts.leverP ?? 0.8) * (lv.outside ? 0.85 : 1);
     lv.rating = Math.max(pullOf(CFG.startRadius) + 4, pullOf(rAlong(p)));
   }
   // crates stay too big to swallow until well after you can drag them

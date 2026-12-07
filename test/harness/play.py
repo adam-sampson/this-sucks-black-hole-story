@@ -16,6 +16,7 @@ def specs(per=4):
             for i in range(per):
                 out.append({'type': 'expedition', 'params': {'theme': t, 'goal': g, 'size': sizes[i % 4], 'seed': f'p{i}'}})
     for i in range(3): out.append({'type': 'tutorial', 'idx': i})
+    for n in range(4, 21): out.append({'type': 'campaign', 'n': n})
     return out
 
 async def run_chunk(chunk):
@@ -31,7 +32,8 @@ async def run_chunk(chunk):
             t0 = time.time()
             await pg.evaluate('(s) => { window.__bhs.game.render = () => {}; window.__bhs.startLevel(s); }', s)
             r = await pg.evaluate('() => window.__runBot(900)')
-            r['spec'] = s; r['size_name'] = s.get('params', {}).get('size', 'tutorial'); r['wall'] = round(time.time() - t0, 1)
+            r['spec'] = s; r['size_name'] = s.get('params', {}).get('size', s['type']); r['wall'] = round(time.time() - t0, 1)
+            if s['type'] == 'campaign': r['campaign'] = s['n']
             if s['type'] == 'tutorial': r['tutorial'] = s['idx'] + 1
             res.append(r)
         await b.close()
