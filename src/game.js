@@ -11,15 +11,21 @@ import { line } from './messages.js';
 import { style, grade } from './style.js';
 
 // Merge several part geometries (each already carrying its own transform) into one.
-function mergeParts(parts) {
+function mergeParts(parts, colorOf = null) {
   const gs = parts.map((p) => { const g = partGeometry(p); const ng = g.index ? g.toNonIndexed() : g; return ng; });
   let n = 0; for (const g of gs) n += g.attributes.position.count;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = colorOf ? new Float32Array(n * 3) : null;
   let o = 0;
-  for (const g of gs) { pos.set(g.attributes.position.array, o * 3); if (g.attributes.normal) nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; g.dispose(); }
+  gs.forEach((g, gi) => {
+    const m = g.attributes.position.count;
+    pos.set(g.attributes.position.array, o * 3); if (g.attributes.normal) nor.set(g.attributes.normal.array, o * 3);
+    if (col) { const c = colorOf(parts[gi]); for (let v = 0; v < m; v++) { col[(o + v) * 3] = c.r; col[(o + v) * 3 + 1] = c.g; col[(o + v) * 3 + 2] = c.b; } }
+    o += m; g.dispose();
+  });
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  if (col) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   out.computeBoundingSphere();
   return out;
 }
@@ -102,7 +108,9 @@ export class Game {
       // parts that share a material are merged into one mesh: fewer draw calls, same look
       const groups = new Map();
       for (const part of k.parts) {
-        const key = part.fx ? `fx${groups.size}` : `${part.c}|${part.e ? 1 : 0}`;
+        // all plain fixed-colour parts share one mesh (colours ride on the vertices); per-instance '$' parts,
+        // glowing parts and effects keep their own
+        const key = part.fx ? `fx${groups.size}` : part.e ? `e|${part.c}` : part.c === '$' ? '$' : 'fixed';
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(part);
       }
@@ -113,7 +121,9 @@ export class Game {
           color: col, flatShading: true, roughness: 0.78, metalness: 0,
           emissive: part.e ? col.clone() : new THREE.Color(0), emissiveIntensity: part.e ? 0.7 : 0,
         }));
-        const geo = parts.length === 1 ? partGeometry(part) : mergeParts(parts);
+        const fixed = !part.fx && !part.e && part.c !== '$';
+        if (fixed) { mat.color.set(0xffffff); mat.vertexColors = true; }
+        const geo = fixed ? mergeParts(parts, (p) => grade(p.c)) : parts.length === 1 ? partGeometry(part) : mergeParts(parts);
         const mesh = new THREE.InstancedMesh(geo, mat, n);
         mesh.castShadow = !part.fx; mesh.receiveShadow = !part.fx;
         mesh.frustumCulled = false;

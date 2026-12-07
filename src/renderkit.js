@@ -226,6 +226,8 @@ export function groundTexture(level, theme, maxAniso = 4) {
     g.strokeStyle = G.path; g.lineWidth = ppu * 1.6; g.lineCap = 'round'; g.lineJoin = 'round';
     g.beginPath(); path.forEach((p, i) => (i ? g.lineTo(p.x * ppu, p.z * ppu) : g.moveTo(p.x * ppu, p.z * ppu))); g.stroke();
   }
+  // district floors: each block painted in its district's look, name on the floor
+  for (const d of P.districts || []) paintFloor(g, d, ppu, rnd);
   if (P.river) {
     g.strokeStyle = '#2f7fb8'; g.lineWidth = (P.river.half * 2 + 0.8) * ppu; g.lineCap = 'round';
     g.beginPath(); P.river.pts.forEach((p, i) => (i ? g.lineTo(p.x * ppu, p.z * ppu) : g.moveTo(p.x * ppu, p.z * ppu))); g.stroke();
@@ -251,6 +253,12 @@ export function groundTexture(level, theme, maxAniso = 4) {
       }
     }
   }
+  for (const lb of P.labels || []) {
+    const fs = Math.min(0.75, (lb.w * 0.9) / (lb.text.length * 0.62)) * ppu;
+    g.font = `800 ${fs}px Inter, "Helvetica Neue", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(0,0,0,0.38)'; g.fillText(lb.text, lb.x * ppu, lb.z * ppu + fs * 0.06);
+    g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillText(lb.text, lb.x * ppu, lb.z * ppu);
+  }
   gradeCanvas(g, S, S);
   // map edge
   g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = ppu * 0.6; g.strokeRect(0, 0, S, S);
@@ -258,6 +266,38 @@ export function groundTexture(level, theme, maxAniso = 4) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAniso;
   return tex;
+}
+
+function paintFloor(g, d, ppu, rnd) {
+  const F = d.floor, x0 = d.x0 * ppu, z0 = d.z0 * ppu, w = (d.x1 - d.x0) * ppu, h = (d.z1 - d.z0) * ppu;
+  g.save(); g.beginPath(); g.rect(x0, z0, w, h); g.clip();
+  g.fillStyle = F.base; g.fillRect(x0, z0, w, h);
+  g.strokeStyle = F.line; g.fillStyle = F.line;
+  if (F.pattern === 'tiles' || F.pattern === 'shiny') { // floor tiles
+    const step = (F.pattern === 'tiles' ? 1 : 2) * ppu; g.lineWidth = Math.max(1, ppu * 0.05);
+    for (let x = x0; x <= x0 + w; x += step) { g.beginPath(); g.moveTo(x, z0); g.lineTo(x, z0 + h); g.stroke(); }
+    for (let z = z0; z <= z0 + h; z += step) { g.beginPath(); g.moveTo(x0, z); g.lineTo(x0 + w, z); g.stroke(); }
+    if (F.pattern === 'shiny') { g.globalAlpha = 0.25; g.fillStyle = '#ffffff'; for (let i = 0; i < 6; i++) g.fillRect(x0 + rnd() * w, z0, ppu * 0.6, h); g.globalAlpha = 1; }
+  } else if (F.pattern === 'carpet') {
+    g.globalAlpha = 0.3; for (let i = 0; i < w * h / (ppu * ppu) * 3; i++) g.fillRect(x0 + rnd() * w, z0 + rnd() * h, ppu * 0.2, ppu * 0.2); g.globalAlpha = 1;
+  } else if (F.pattern === 'dirt') {
+    g.globalAlpha = 0.45; for (let i = 0; i < 7; i++) blob(g, x0 + rnd() * w, z0 + rnd() * h, ppu * (0.8 + rnd() * 1.5), rnd);
+    g.globalAlpha = 0.35; g.lineWidth = ppu * 0.35; // tyre tracks
+    const tz = z0 + h * (0.3 + rnd() * 0.4); g.beginPath(); g.moveTo(x0, tz); g.bezierCurveTo(x0 + w * 0.3, tz - h * 0.2, x0 + w * 0.6, tz + h * 0.2, x0 + w, tz); g.stroke();
+    g.globalAlpha = 1;
+  } else if (F.pattern === 'park') { // a cross of paths
+    g.lineWidth = ppu * 1.2; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x0, z0 + h / 2); g.lineTo(x0 + w, z0 + h / 2); g.moveTo(x0 + w / 2, z0); g.lineTo(x0 + w / 2, z0 + h); g.stroke();
+  } else if (F.pattern === 'stalls') { // parking stall lines on both long sides
+    g.lineWidth = Math.max(1, ppu * 0.08);
+    for (let x = x0 + 0.1 * ppu; x <= x0 + w; x += 1.6 * ppu) {
+      g.beginPath(); g.moveTo(x, z0); g.lineTo(x, z0 + 2.6 * ppu); g.moveTo(x, z0 + h); g.lineTo(x, z0 + h - 2.6 * ppu); g.stroke();
+    }
+  } else if (F.pattern === 'lawn') { // mowing stripes
+    g.globalAlpha = 0.5; for (let x = x0; x < x0 + w; x += ppu * 1.4) g.fillRect(x, z0, ppu * 0.7, h); g.globalAlpha = 1;
+  }
+  g.restore();
+  g.strokeStyle = F.edge; g.lineWidth = ppu * 0.25; g.strokeRect(x0 + ppu * 0.125, z0 + ppu * 0.125, w - ppu * 0.25, h - ppu * 0.25);
 }
 
 function blob(g, x, z, r, rnd) {

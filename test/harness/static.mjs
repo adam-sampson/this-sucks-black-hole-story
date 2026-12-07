@@ -45,7 +45,7 @@ for (const m of maps) {
     const cx = Math.floor(o.x / cell), cz = Math.floor(o.z / cell);
     for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) for (const p of hash.get(`${cx + dx},${cz + dz}`) || []) {
       if (p === o || p.x < o.x || (p.x === o.x && p.z <= o.z)) continue;
-      if (o.scene && o.scene === p.scene) continue;
+      if (o.scene && o.scene === p.scene && !o.scene.startsWith('d:')) continue; // vignette pieces may touch; district items may not
       if (o.k.mobile && p.k.mobile) continue; // moving things pass each other anyway
       // road vehicles are long and thin and sit in a lane: use their half-width sideways
       const fo = o.lane ? Math.min(o.foot, 1.0) : o.foot, fp = p.lane ? Math.min(p.foot, 1.0) : p.foot;
@@ -71,6 +71,18 @@ for (const m of maps) {
 
   // 11. scene share among non-tiny edible objects
   const nonTiny = edible.filter((o) => o.k.tier >= 1);
+  // districts: how many, how different their object mixes are, and whether each can be reached
+  let distInfo = null;
+  if (L.districts) {
+    const mix = L.districts.map((d) => { const c = {}; let n = 0; for (const o of objs) if (o.scene === 'd:' + d.id) { c[o.kind] = (c[o.kind] || 0) + 1; n++; } for (const k in c) c[k] /= n || 1; return { id: d.id, c, n }; }).filter((m) => m.n > 0);
+    let maxOv = 0, pair = null;
+    for (let i = 0; i < mix.length; i++) for (let j = i + 1; j < mix.length; j++) {
+      let ov = 0; for (const k in mix[i].c) ov += Math.min(mix[i].c[k], mix[j].c[k] || 0);
+      if (ov > maxOv) { maxOv = ov; pair = mix[i].id + '/' + mix[j].id; }
+    }
+    const unreachD = L.districts.filter((d) => !d.blocks.some((b) => reachable((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, Math.max(b[2] - b[0], b[3] - b[1]) / 2 + 1))).length;
+    distInfo = { n: mix.length, maxOv: +maxOv.toFixed(2), pair, unreachD };
+  }
   const sceneShare = nonTiny.length ? nonTiny.filter((o) => o.scene).length / nonTiny.length : 0;
 
   // 12. largest empty patch (distance transform on occupied cells)
@@ -90,7 +102,7 @@ for (const m of maps) {
   const key = `${m.theme}|${m.goal}|${m.size}`;
   (layouts[key] ||= []).push({ grid, scenes: objs.filter((o) => o.scene && o.scene !== 'trail').map((o) => o.scene) });
 
-  results.push({ ...m, ok: L.check.ok, maxR: L.check.maxR, need: L.check.need, objects: objs.length, maxGap: +maxGap.toFixed(2), gapAt, overlaps, offmap, unreachable, leverBad, ovPairs, sceneShare: +sceneShare.toFixed(2), emptyD: +(emptyR * 2).toFixed(1) });
+  results.push({ ...m, ok: L.check.ok, maxR: L.check.maxR, need: L.check.need, objects: objs.length, maxGap: +maxGap.toFixed(2), gapAt, overlaps, offmap, unreachable, leverBad, ovPairs, sceneShare: +sceneShare.toFixed(2), dist: distInfo, emptyD: +(emptyR * 2).toFixed(1) });
 }
 // variety: compare consecutive seeds with the same theme/goal/size
 const variety = [];

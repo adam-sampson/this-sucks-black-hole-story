@@ -5,6 +5,7 @@
 // Shapes: box [w,h,d] · cyl [rTop,rBot,h,segs?] · cone [r,h,segs?] · sph [r]
 //         ico [r] · dome [r] · torus [R,tube]
 // ============================================================================
+import { CITY_DISTRICT_KINDS } from './districts.js';
 const PI = Math.PI;
 const wheel = (x, z, rr = 0.22, y = rr) => ({ s: 'cyl', d: [rr, rr, 0.14, 10], p: [x, y, z], r: [PI / 2, 0, 0], c: 0x222222 });
 
@@ -285,6 +286,7 @@ const ALIEN = {
   tierLines: [null, 'Crystal clusters. Shiny and crunchy.', 'Rovers now. Houston, this sucks.', 'Domes and rockets. Mission control is sweating.', 'Launch rockets. Nobody is going home.'],
 };
 
+CITY.kinds.push(...CITY_DISTRICT_KINDS);
 export const THEMES = { city: CITY, nature: NATURE, garden: GARDEN, alien: ALIEN };
 export const THEME_IDS = ['city', 'nature', 'garden', 'alien'];
 

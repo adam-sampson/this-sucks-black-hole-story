@@ -38,6 +38,12 @@ ur = cnt(lambda r: r['unreachable'] == 0 and r['leverBad'] == 0, R)
 add(10, 'Reachability', ur == nS, f"{ur}/{nS} maps fully reachable", 'all', '; '.join(f"{r['theme']} {r['goal']} {r['size']} seed {r['seed']}" for r in R if r['unreachable'] or r['leverBad'])[:300])
 sc = {t: st.median([r['sceneShare'] for r in R if r['theme'] == t]) for t in ['city', 'nature', 'garden', 'alien']}
 add(11, 'Scene share', min(sc.values()) >= 0.5, ', '.join(f"{t} {int(v*100)}%" for t, v in sc.items()), '50%+ in every theme')
+DR = [r for r in R if r.get('dist')]
+if DR:
+    bad = [r for r in DR if r['dist']['n'] < 3 or r['dist']['maxOv'] > 0.4 or r['dist']['unreachD']]
+    themes = sorted(set(r['theme'] for r in DR))
+    worst = max(DR, key=lambda r: r['dist']['maxOv'])['dist']
+    add('11b', 'Districts', not bad, f"{len(DR)-len(bad)}/{len(DR)} maps ok ({', '.join(themes)}); fewest {min(r['dist']['n'] for r in DR)} districts; most similar pair {worst['pair']} at {int(worst['maxOv']*100)}%", '3+ districts, mixes overlap ≤40%, all reachable', 'themes without districts yet are not counted')
 em = cnt(lambda r: r['emptyD'] <= 12, R)
 add(12, 'No big empty patches', em / nS >= 0.95, f"{em}/{nS} maps; worst {max(r['emptyD'] for r in R)} m", 'none over 12 m', 'median by theme: ' + ', '.join(f"{t} {st.median([r['emptyD'] for r in R if r['theme']==t])} m" for t in ['city','nature','garden','alien']))
 va = [v['layoutDiff'] for v in S['variety']]

@@ -6,6 +6,7 @@
 import { CFG, pullOf, growGain } from './config.js';
 import { THEMES, sharedKinds, TIER_WEIGHT } from './themes.js';
 import { makeRng } from './rng.js';
+import { DISTRICTS } from './districts.js';
 
 export const GOALS = {
   devour: { id: 'devour', name: 'Devour', blurb: 'Swallow most of the map.' },
@@ -342,7 +343,7 @@ export function generate(opts) {
         if (!inMap(x, z, fr)) continue;
         if (!areaFree(x, z, Math.min(fr, 1.4), allow)) continue;
         markArea(x, z, fr);
-        return addObj(k.id, x, z, { yaw, s, lane, axis: rd.axis });
+        return addObj(k.id, x, z, { yaw, s, lane, axis: rd.axis, scene: 'street' });
       }
       if (place === 'walk') {
         const rd = rng.pick(roads);
@@ -368,11 +369,87 @@ export function generate(opts) {
       // pad bigger things by a little: the 1 m occupancy grid can let two circles creep closer than they look
       if (!areaFree(x, z, fr + (fr >= 0.4 ? 0.5 : 0), allow)) continue;
       markArea(x, z, fr);
-      return addObj(k.id, x, z, { yaw, s });
+      // sidewalk furniture is part of the street scene
+      return addObj(k.id, x, z, { yaw, s, scene: place === 'walk' ? 'street' : undefined });
     }
     return null;
   };
 
+  // ---- districts: each block between the roads belongs to one district -----
+  paint.districts = []; paint.labels = [];
+  if (DISTRICTS[T.id] && roads.length && !opts.noDistricts) {
+    const cs = roads.filter((r) => r.axis === 'x').map((r) => r.c).sort((a, b) => a - b);
+    const spans = []; let prev = -3.5;
+    for (const c of [...cs, W + 3.5]) { const a0 = prev + 3.5 + 0.3, a1 = c - 3.5 - 0.3; if (a1 - a0 >= 4) spans.push([a0, a1]); prev = c; }
+    const blocks = [];
+    spans.forEach(([x0, x1], i) => spans.forEach(([z0, z1], j) => blocks.push({ i, j, x0, z0, x1, z1, w: x1 - x0, h: z1 - z0, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 })));
+    const nD = Math.max(3, Math.min(6, Math.round(blocks.length / 5)));
+    // seeds: the block nearest the start, then farthest-point picks; blocks join their nearest seed
+    const dist2 = (a, b) => (a.cx - b.cx) ** 2 + (a.cz - b.cz) ** 2;
+    const seeds = [blocks.reduce((b, k) => (dist2(k, { cx: start.x, cz: start.z }) < dist2(b, { cx: start.x, cz: start.z }) ? k : b), blocks[0])];
+    while (seeds.length < Math.min(nD, blocks.length)) {
+      let best = null, bd = -1;
+      for (const b of blocks) { const d = Math.min(...seeds.map((s0) => dist2(b, s0))) * (0.8 + rng.next() * 0.4); if (d > bd) { bd = d; best = b; } }
+      seeds.push(best);
+    }
+    // grow regions from the seeds one block at a time, taking turns, so districts come out similar in size;
+    // the start's district (the corner store) stops at 3 blocks
+    seeds.forEach((s0, i) => { s0.seed = i; });
+    const at = (i, j) => blocks.find((b) => b.i === i && b.j === j);
+    const caps = seeds.map((s0, i) => (i === 0 ? 3 : 1e9)), size = seeds.map(() => 1);
+    for (let guard = 0; guard < blocks.length * 4 && blocks.some((b) => b.seed === undefined); guard++) {
+      let grew = false;
+      for (let si = 0; si < seeds.length; si++) {
+        if (size[si] >= caps[si]) continue;
+        const front = blocks.filter((b) => b.seed === undefined && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([di, dj]) => at(b.i + di, b.j + dj)?.seed === si));
+        if (!front.length) continue;
+        const nb = front[Math.floor(rng.next() * front.length)]; nb.seed = si; size[si]++; grew = true;
+      }
+      if (!grew) { // leftovers (cut off by a capped district) join the nearest uncapped one
+        for (const b of blocks) if (b.seed === undefined) b.seed = seeds.reduce((bi, s0, i) => (i && dist2(b, s0) < dist2(b, seeds[bi] || s0) ? i : bi), 1);
+      }
+    }
+    // district types: the snack district by the start, the rest ordered by rank outward
+    const defs = DISTRICTS[T.id];
+    const first = defs.find((d) => d.id === 'store');
+    // homes are always there: they hold the big buildings the size ladder needs
+    const must = defs.filter((d) => d.always && d !== first);
+    const rest = [...must, ...defs.filter((d) => d !== first && !d.always).sort(() => rng.next() - 0.5)].slice(0, seeds.length - 1).sort((a, b) => a.rank - b.rank);
+    const order = seeds.map((s0, i) => i).sort((a, b) => dist2(seeds[a], { cx: start.x, cz: start.z }) - dist2(seeds[b], { cx: start.x, cz: start.z }));
+    const typeOf = []; order.forEach((si, n) => { typeOf[si] = n === 0 ? first : rest[n - 1]; });
+    level.districts = [];
+    const farD = Math.max(...blocks.map((b) => Math.hypot(b.cx - start.x, b.cz - start.z)));
+    for (let si = 0; si < seeds.length; si++) {
+      const def = typeOf[si]; if (!def) continue;
+      const mine = blocks.filter((b) => b.seed === si);
+      const did = 'd:' + def.id;
+      level.districts.push({ id: def.id, name: def.name, blocks: mine.map((b) => [b.x0, b.z0, b.x1, b.z1]) });
+      mine.forEach((b, bi) => {
+        paint.districts.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, floor: def.floor });
+        const far = Math.hypot(b.cx - start.x, b.cz - start.z) > farD * 0.55;
+        const placed = [];
+        for (const it of def.build(rng, b, { first: bi === 0, far })) {
+          const k = K[it.k]; if (!k) continue;
+          // builders lay out with the front at low z; mirror so tall back rows sit north, away from the camera
+          it.z = b.z0 + b.z1 - it.z; if (it.yaw != null) it.yaw = Math.PI - it.yaw;
+          const sc = it.s ?? 1, fr = k.r * sc;
+          if (!inMap(it.x, it.z, 0.3)) continue;
+          if (!areaFree(it.x, it.z, Math.max(0.2, fr * 0.6), (tt) => tt === 0 || tt === 2)) continue; // vault, cage, landmark… (may overhang the sidewalk, never the road)
+          if (placed.some((q) => Math.hypot(q.x - it.x, q.z - it.z) < (q.r + fr) * (q.r < 0.2 || fr < 0.2 ? 0.5 : 0.6))) continue;
+          placed.push({ x: it.x, z: it.z, r: fr });
+          const extra = { yaw: it.yaw ?? rng.range(0, Math.PI * 2), s: sc, scene: did };
+          if (it.home) extra.home = { x: it.x, z: it.z, r: it.home };
+          addObj(it.k, it.x, it.z, extra);
+        }
+        markRect(b.x0, b.z0, b.x1, b.z1, 2);
+        noFill.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1 });
+      });
+      // the district's name on the floor of its most central block
+      const mx = mine.reduce((a, b) => a + b.cx, 0) / mine.length, mz = mine.reduce((a, b) => a + b.cz, 0) / mine.length;
+      const lb = mine.reduce((a, b) => ((b.cx - mx) ** 2 + (b.cz - mz) ** 2 < (a.cx - mx) ** 2 + (a.cz - mz) ** 2 ? b : a), mine[0]);
+      if (lb) paint.labels.push({ x: lb.cx, z: lb.z1 + 1.0, text: def.name, w: lb.w }); // on the sidewalk in front
+    }
+  }
   // ---- vignettes: small grouped scenes (campsites, pens, homesteads…) ----
   if (T.vignettes && !opts.noVignettes) {
     const pool = T.vignettes.filter((v) => !v.minW || W >= v.minW);
@@ -424,7 +501,7 @@ export function generate(opts) {
   }
 
   for (let tier = 4; tier >= 0; tier--) {
-    const tk = T.kinds.filter((k) => k.tier === tier && k.scatter !== false);
+    const tk = T.kinds.filter((k) => k.tier === tier && k.scatter !== false && !(level.districts && k.place === 'block'));
     if (!tk.length) continue;
     const count = Math.round((W * W / 100) * CFG.density[tier] * densMul * (T.scatterMul ?? 1));
     for (let i = 0; i < count; i++) placeKind(rng.weighted(tk));
