@@ -48,11 +48,19 @@ for key, num in [('15 stuck detector (real dead ends)', 15), ('16 creative route
     t = T[key]; add(num, key.split(' ', 1)[1].capitalize(), t['ok'], t['detail'][:220], '')
 pr = [r for r in PL if r['goal'] == 'predator']
 losses = cnt(lambda r: r.get('lostToRival'), pr)
-cpm = st.median([r['chases'] / max(1, r['time'] / 60) for r in pr])
-og = [r['outgrowT'] for r in pr if r.get('outgrowT')]
-hunt = [r['time'] - r['outgrowT'] for r in pr if r.get('outgrowT') and r.get('won')]
-add('B', 'Rival (Normal targets)', losses / len(pr) <= 0.6 / 1 and 1 <= cpm <= 2 and (st.median(hunt) if hunt else 99) <= 25,
-    f"losses {losses}/{len(pr)}, chases/min {cpm:.1f}, outgrow at {st.median(og) if og else '-'} s, hunt {st.median(hunt) if hunt else '-'} s", 'chases 1–2/min; hunt 10–25 s')
+# B: rival bench (distracted bot, Predator maps, each difficulty, with/without dash)
+RV = json.load(open(f'{OUT}/rival.json'))['summary']
+TG = {'easy': (0.6, 1.6, 0.3, 0.85, 0.98), 'normal': (1, 2, 0.6, 0.7, 0.9), 'hard': (2, 3, 1, 0.55, 0.8)}
+okB, parts = True, []
+for d, (cl, ch, ml, en, ed) in TG.items():
+    a, b = RV[d]['dash'], RV[d]['nodash']
+    cpm = (a['chases_per_min_bigger'] + b['chases_per_min_bigger']) / 2
+    loss = (a['losses_per_level'] + b['losses_per_level']) / 2
+    hunt = a['hunt_med_s'] or 99
+    ok = cl <= cpm <= ch and loss <= ml and hunt <= 25 and b['escape_rate'] >= en and a['escape_rate'] >= ed
+    okB = okB and ok
+    parts.append(f"{d}: chases/min {cpm:.1f}, escapes {b['escape_rate']:.0%} / {a['escape_rate']:.0%} with dash, losses/level {loss:.2f}, outgrow {a['outgrow_med_s']} s, hunt {hunt} s")
+add('B', 'Rival (all difficulties)', okB, '; '.join(parts), 'chases/min E ~1, N 1–2, H 2–3; losses/level E<0.3, N<0.6, H<1; hunt ≤25 s; escape at least E 85/98%, N 70/90%, H 55/80% (no dash/dash)')
 passed = sum(1 for r in rows if r['ok'])
 summary = {'date': datetime.date.today().isoformat(), 'passed': passed, 'total': len(rows), 'rows': rows, 'static_maps': nS, 'play_levels': len(PL), 'play_secs': P['secs']}
 json.dump(summary, open(f'{OUT}/summary.json', 'w'))

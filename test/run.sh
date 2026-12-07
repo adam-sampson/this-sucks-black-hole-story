@@ -6,6 +6,7 @@ node build.mjs
 mkdir -p test/out
 node test/harness/static.mjs 500
 python3 test/harness/play.py 4
+python3 test/harness/rival.py 32
 python3 test/harness/tech.py
 python3 test/harness/look.py
 python3 test/harness/report.py

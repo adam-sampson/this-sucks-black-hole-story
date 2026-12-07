@@ -40,6 +40,7 @@ export const sfxDash = () => tone(220, 0.25, { type: 'sawtooth', vol: 0.12, slid
 export const sfxClick = () => { tone(500, 0.06, { type: 'square', vol: 0.12 }); tone(750, 0.08, { type: 'square', vol: 0.1, delay: 0.06 }); };
 export const sfxWin = () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.3, { type: 'triangle', vol: 0.3, delay: i * 0.12 }));
 export const sfxLose = () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.35, { type: 'triangle', vol: 0.3, delay: i * 0.14 }));
+export const sfxGrowl = () => { tone(70, 0.9, { type: 'sawtooth', vol: 0.16, slide: 0.8 }); tone(105, 0.7, { type: 'square', vol: 0.06, slide: 0.7, delay: 0.05 }); };
 export const sfxWarn = () => tone(180, 0.3, { type: 'square', vol: 0.1, slide: 0.7 });
 export const sfxSplash = () => tone(1200, 0.3, { type: 'triangle', vol: 0.15, slide: 0.2 });
 export const sfxGrow = () => tone(330, 0.4, { type: 'triangle', vol: 0.18, slide: 1.6 });

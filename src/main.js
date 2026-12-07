@@ -39,6 +39,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const ui = new UI();
 const input = new Input(canvas, document.getElementById('joy'), document.querySelector('#joy .knob'));
 const game = new Game(renderer, ui, input);
+game.difficulty = save.data.settings.difficulty || 'normal';
 
 let quality = save.data.settings.quality === 'low' ? 'low' : 'high';
 function applyQuality(q) {
@@ -103,6 +104,7 @@ function renderSettings() {
   const st = save.data.settings;
   ui.chips('chQuality', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low (faster)']], st.quality, (v) => { st.quality = v; save.write(); autoQ.decided = v !== 'auto'; applyQuality(v === 'low' ? 'low' : 'high'); });
   ui.chips('chSound', [[true, 'On'], [false, 'Off']], st.sound, (v) => { st.sound = v; save.write(); setSound(v); });
+  ui.chips('chDiff', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], st.difficulty || 'normal', (v) => { st.difficulty = v; save.write(); game.difficulty = v; });
 }
 
 document.getElementById('goTutorial').onclick = () => toMenu('scrTutorials');

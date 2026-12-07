@@ -45,7 +45,9 @@ export const CFG = {
   rivalFleeMul: 0.93,
   rivalGrowK: 0.12,
   rivalChaseRange: 16,
-  rivalGrace: 45,       // seconds before the rival starts hunting you
+  rivalGrace: 35,       // Normal; per-difficulty values in DIFFICULTY below
+  rivalWarn: 1.0,       // seconds of telegraph (red ring + growl) before a chase
+  rivalLag: 0.4,        // the rival steers toward where you were this long ago
 
   // Goals and scoring
   devourTarget: 0.7,
@@ -70,3 +72,12 @@ export const reachOf = (r) => r * CFG.reachMul + CFG.reachAdd;
 export function growGain(v, r, W, k = CFG.growK) {
   return k * Math.pow(85 / W, CFG.growMapExp) * v / (1 + r / (CFG.growFalloff * W));
 }
+
+// Rival difficulty: how soon it starts, how often it comes looking, how long it
+// keeps chasing, how long it rests, how quickly it eats, and how close to YOUR
+// top speed it can chase (chaseCap, always below 1: it is never faster than you).
+export const DIFFICULTY = {
+  easy:   { label: 'Easy',   grace: 45, stalkEvery: 75, chaseMax: 6,  rest: 9, appetite: 0.85, warn: 1.5,  giveUp: 1.15, chaseCap: 0.78 },
+  normal: { label: 'Normal', grace: 35, stalkEvery: 40, chaseMax: 9,  rest: 5, appetite: 1.0,  warn: 1.0,  giveUp: 1.5,  chaseCap: 0.9 },
+  hard:   { label: 'Hard',   grace: 25, stalkEvery: 22, chaseMax: 12, rest: 4, appetite: 1.15, warn: 0.75, giveUp: 1.9,  chaseCap: 0.96 },
+};

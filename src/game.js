@@ -2,7 +2,7 @@
 // GAME — one running level: scene, hole, physics, goals, rival, gates.
 // ============================================================================
 import * as THREE from 'three';
-import { CFG, pullOf, reachOf, growGain } from './config.js';
+import { CFG, DIFFICULTY, pullOf, reachOf, growGain } from './config.js';
 import { THEMES, TIER_WEIGHT } from './themes.js';
 import { fitROf, valueOf } from './gen.js';
 import { partGeometry, patchHoleMaterial, holeUniforms, HoleVisual, makeLabel, groundTexture, MAX_HOLES, plasmaMaterial } from './renderkit.js';
@@ -49,6 +49,9 @@ export class Game {
   load(level, meta = {}) {
     this.dispose();
     this.level = level; this.meta = meta;
+    this.diff = DIFFICULTY[this.difficulty] || DIFFICULTY.normal;
+    if (level.rivalGrace != null) this.diff = { ...this.diff, grace: level.rivalGrace };
+    this.pHist = [];
     const T = this.T = THEMES[level.theme];
     const W = this.W = level.W;
     const scene = this.scene = new THREE.Scene();
@@ -170,7 +173,8 @@ export class Game {
     this.rival = null;
     if (level.rival) {
       const rv = level.rival;
-      this.rival = { x: rv.x, z: rv.z, r: rv.r, rDisp: rv.r, vx: 0, vz: 0, alive: true, mode: 'roam', tx: rv.x, tz: rv.z, retarget: 0, saidNear: false, saidFlee: false };
+      this.rival = { x: rv.x, z: rv.z, r: rv.r, rDisp: rv.r, vx: 0, vz: 0, alive: true, mode: 'roam', tx: rv.x, tz: rv.z, retarget: 0, saidNear: false, saidFlee: false, stalkIn: 0, warnT: 0, chaseT: 0, rest: 0, fleeT: 0, chases: 0, escapes: 0 };
+      this.rival.stalkIn = this.diff.grace + this.diff.stalkEvery * 0.3;
       this.rivalVis = new HoleVisual(scene, T.rival.color, { ...ST.hole, color: T.rival.color, haloColor: 0xffb0a0, additive: true });
       this.rivalLabel = makeLabel(T.rival.name.toUpperCase(), { color: '#ffd0d0', scale: 0.9 });
       scene.add(this.rivalLabel);
@@ -309,12 +313,15 @@ export class Game {
     dt = Math.min(dt, 1 / 20);
     this.time += dt;
     const P = this.player;
+    this.pHist.push({ t: this.time, x: P.x, z: P.z });
+    if (this.pHist.length > 90) this.pHist.splice(0, 30);
 
     if (this.input.takePause()) { this.ui.pause(); return; }
     if (this.input.takeDash()) this.tryDash();
 
     // movement
     const dir = this.input.move(this.camera, P.x, P.z);
+    this.pushing = Math.hypot(dir.x, dir.z) > 0.5;
     let speed = Math.min(CFG.maxSpeed, CFG.baseSpeed + P.r * CFG.speedPerR);
     if (this.inWater(P.x, P.z)) speed *= 0.55;
     if (P.dashT > 0) { P.dashT -= dt; speed *= CFG.dashMul; }
@@ -435,7 +442,7 @@ export class Game {
     this.gridRemove(o); this.anim.delete(o);
     this.falling.push(o);
     if (o.locked) { const pl = this.plates.find((p) => p.crate === o); if (pl) { pl.crate = null; } o.locked = false; }
-    const grow = growGain(o.v, h.r, this.W, isPlayer ? CFG.growK : CFG.rivalGrowK);
+    const grow = growGain(o.v, h.r, this.W, isPlayer ? CFG.growK : CFG.rivalGrowK * this.rivalAppetite());
     const before = h.r;
     h.r = Math.sqrt(h.r * h.r + grow);
     if (!isPlayer) return;
@@ -560,27 +567,70 @@ export class Game {
   }
 
   // ------------------------------------------------------------- rival ---
+  // How hungry the rival is. If you fall far behind, it eats more slowly
+  // (a hidden, bounded catch-up) instead of visibly slowing down.
+  rivalAppetite() {
+    const R = this.rival, P = this.player, ratio = R.r / Math.max(0.1, P.r);
+    return this.diff.appetite * (ratio > 1.5 ? Math.max(0.35, (1.5 / ratio) ** 2) : 1);
+  }
+  // Where the player was CFG.rivalLag seconds ago (the rival's reaction delay).
+  laggedPlayer() {
+    const h = this.pHist, t = this.time - CFG.rivalLag;
+    for (let i = h.length - 1; i >= 0; i--) if (h[i].t <= t) return h[i];
+    return h[0] || this.player;
+  }
+
   updateRival(dt) {
-    const R = this.rival, P = this.player;
+    const R = this.rival, P = this.player, D = this.diff;
     const dx = P.x - R.x, dz = P.z - R.z, d = Math.hypot(dx, dz) || 0.001;
     const bigger = R.r * CFG.fitRatio > P.r, smaller = P.r * CFG.fitRatio > R.r;
+    const hunting = bigger && this.time > D.grace && !this.result;
     let tx, tz, mul;
-    R.rest = Math.max(0, (R.rest || 0) - dt);
-    if (R.mode === 'chase') R.chaseT = (R.chaseT || 0) + dt;
-    if (R.chaseT > 8) { R.chaseT = 0; R.rest = 5; }
-    if (bigger && d < CFG.rivalChaseRange && this.time > CFG.rivalGrace && R.rest <= 0) {
-      R.mode = 'chase'; tx = P.x + P.vx * 0.4; tz = P.z + P.vz * 0.4; mul = CFG.rivalSpeedMul;
-      if (!R.saidNear) { R.saidNear = true; this.say('rivalNear', 'bad'); SFX.sfxWarn(); }
+    R.rest = Math.max(0, R.rest - dt);
+    R.stalkIn -= dt;
+
+    // leave a chase/warning that no longer makes sense
+    if ((R.mode === 'chase' || R.mode === 'warn') && !hunting) R.mode = 'roam';
+    if (R.mode === 'chase') {
+      R.chaseT += dt;
+      if (R.chaseT > D.chaseMax || d > CFG.rivalChaseRange * D.giveUp) { // you got away (or it gave up)
+        R.mode = 'rest'; R.rest = D.rest; R.escapes++; R.stalkIn = D.stalkEvery;
+      }
+    }
+    if (R.mode === 'rest' && R.rest <= 0) R.mode = 'roam';
+
+    // start the 1 s telegraph when you're in range
+    if (hunting && R.mode !== 'chase' && R.mode !== 'warn' && R.mode !== 'rest' && d < CFG.rivalChaseRange) {
+      R.mode = 'warn'; R.warnT = D.warn; SFX.sfxGrowl();
+      if (!R.saidNear) { R.saidNear = true; this.say('rivalNear', 'bad'); }
+    }
+
+    if (R.mode === 'warn') {
+      R.warnT -= dt;
+      // it stops and stares: a clear, readable beat before it comes for you
+      tx = R.x + dx * 0.01; tz = R.z + dz * 0.01; mul = 0.15;
+      if (R.warnT <= 0) { R.mode = 'chase'; R.chaseT = 0; R.chases++; }
+    } else if (R.mode === 'chase') {
+      const lp = this.laggedPlayer(); tx = lp.x; tz = lp.z; mul = CFG.rivalSpeedMul;
     } else if (smaller && d < 28) {
-      R.mode = 'flee';
+      if (R.mode !== 'flee') { R.mode = 'flee'; R.fleeT = 0; }
+      R.fleeT += dt;
+      // fleeing tires it out: slower over ~15 s, and it stops dodging the edges, so it gets cornered
+      const tired = Math.min(1, R.fleeT / 15);
       let fx = -dx / d, fz = -dz / d;
-      const m = 10, W = this.W; // steer away from edges so it doesn't pin itself
-      if (R.x < m) fx += (m - R.x) / m * 1.6; if (R.x > W - m) fx -= (R.x - (W - m)) / m * 1.6;
-      if (R.z < m) fz += (m - R.z) / m * 1.6; if (R.z > W - m) fz -= (R.z - (W - m)) / m * 1.6;
-      tx = R.x + fx * 10; tz = R.z + fz * 10; mul = CFG.rivalFleeMul;
+      const m = 10, W = this.W, ea = 1.6 * (1 - tired * 0.8);
+      if (R.x < m) fx += (m - R.x) / m * ea; if (R.x > W - m) fx -= (R.x - (W - m)) / m * ea;
+      if (R.z < m) fz += (m - R.z) / m * ea; if (R.z > W - m) fz -= (R.z - (W - m)) / m * ea;
+      tx = R.x + fx * 10; tz = R.z + fz * 10; mul = CFG.rivalFleeMul * (1 - 0.45 * tired);
       if (!R.saidFlee) { R.saidFlee = true; this.say('rivalFlee', 'good'); }
+    } else if (hunting && R.mode !== 'rest' && R.stalkIn <= 0) {
+      // stalk: drift toward your area every so often, so chases actually happen
+      R.mode = 'stalk'; mul = 0.62;
+      if (!R.stalkTo || R.retarget <= 0) { R.retarget = 3; const a = Math.random() * 6.28; R.stalkTo = { x: P.x + Math.cos(a) * 6, z: P.z + Math.sin(a) * 6 }; }
+      R.retarget -= dt; tx = R.stalkTo.x; tz = R.stalkTo.z;
     } else {
-      R.mode = 'roam'; R.retarget -= dt; mul = 0.62;
+      if (R.mode !== 'rest') R.mode = 'roam';
+      R.retarget -= dt; mul = R.mode === 'rest' ? 0.5 : 0.62;
       if (R.retarget <= 0 || Math.hypot(R.tx - R.x, R.tz - R.z) < 1.5) {
         R.retarget = 4;
         let best = null;
@@ -588,6 +638,8 @@ export class Game {
           const o = this.objects[Math.floor(Math.random() * this.objects.length)];
           if (o.state >= 2 || o.wall || o.fit >= R.r * CFG.fitRatio) continue;
           const dd = Math.hypot(o.x - R.x, o.z - R.z);
+          // while resting it keeps its distance from you
+          if (R.mode === 'rest' && Math.hypot(o.x - P.x, o.z - P.z) < CFG.rivalChaseRange) continue;
           if (dd < 40 && (!best || dd < best.dd)) best = { o, dd };
         }
         if (best) { R.tx = best.o.x; R.tz = best.o.z; } else { R.tx = Math.random() * this.W; R.tz = Math.random() * this.W; }
@@ -595,8 +647,19 @@ export class Game {
       tx = R.tx; tz = R.tz;
     }
     let sp = Math.min(CFG.maxSpeed, CFG.baseSpeed + R.r * CFG.speedPerR) * mul * (this.inWater(R.x, R.z) ? 0.55 : 1);
-    // a chase can always be outrun in the open: never faster than 90% of your top speed (dash escapes easily)
-    if (R.mode === 'chase') sp = Math.min(sp, 0.9 * Math.min(CFG.maxSpeed, CFG.baseSpeed + P.r * CFG.speedPerR));
+    // a chase can always be outrun in the open: never faster than chaseCap (82–96%) of your top speed
+    if (R.mode === 'chase') {
+      // and it eases off when you're pinned near an edge, so corners aren't death traps
+      const edge = Math.min(P.x, P.z, this.W - P.x, this.W - P.z);
+      sp = Math.min(sp, (edge < 5 ? D.chaseCap - 0.15 : D.chaseCap) * Math.min(CFG.maxSpeed, CFG.baseSpeed + P.r * CFG.speedPerR));
+      // pinned (pushing but barely moving, e.g. wedged against the edge or a building): it creeps, it doesn't pounce
+      const h = this.pHist, old = h.length > 15 ? h[h.length - 16] : null;
+      if (old && this.pushing) {
+        const actual = Math.hypot(P.x - old.x, P.z - old.z) / Math.max(0.01, this.time - old.t);
+        const top = Math.min(CFG.maxSpeed, CFG.baseSpeed + P.r * CFG.speedPerR);
+        if (actual < 0.4 * top) sp = Math.min(sp, Math.max(1.2, actual * 0.8));
+      }
+    }
     const ex = tx - R.x, ez = tz - R.z, em = Math.hypot(ex, ez) || 1;
     const k = 1 - Math.exp(-4 * dt);
     R.vx += ((ex / em) * sp - R.vx) * k; R.vz += ((ez / em) * sp - R.vz) * k;
@@ -607,7 +670,7 @@ export class Game {
 
     // who eats whom
     const dd = Math.hypot(P.x - R.x, P.z - R.z);
-    if (bigger && dd < R.r * 0.95 - P.r * 0.45) { this.lose('eatenByRival'); return; }
+    if (bigger && this.time > D.grace && dd < R.r * 0.95 - P.r * 0.45) { this.lose('eatenByRival'); return; }
     if (smaller && dd < P.r * 0.95 - R.r * 0.45) {
       R.alive = false;
       P.r = Math.sqrt(P.r * P.r + CFG.growK * R.r * R.r * 2);
@@ -808,7 +871,7 @@ export class Game {
     SFX.sfxLose();
     this.player.alive = false;
     this.playerVis.setVisible(false);
-    this.result = { win: false, stars: 0, time: this.time, eaten: this.stats.eatenValue / (this.totalValue || 1) };
+    this.result = { win: false, reason: key, stars: 0, time: this.time, eaten: this.stats.eatenValue / (this.totalValue || 1) };
     setTimeout(() => this.ui.showResult({ ...this.result, title: 'Swallowed', line: line(key) }), 600);
   }
 
@@ -962,7 +1025,9 @@ export class Game {
     if (this.rival && this.rival.alive) {
       const R = this.rival;
       U[1].set(R.x, R.z, R.rDisp, 1);
-      this.rivalVis.update(R.x, R.z, R.rDisp, this.time, R.mode === 'chase' ? 0.5 : 0, this.camera);
+      const flare = R.mode === 'warn' ? 1.2 + Math.sin(this.time * 28) * 0.8 : R.mode === 'chase' ? 0.6 : 0;
+      this.rivalVis.ringMat.uniforms.uColor.value.lerp(R.mode === 'warn' || R.mode === 'chase' ? this._red || (this._red = new THREE.Color(0xff2a1a)) : this._rivalCol || (this._rivalCol = new THREE.Color(this.T.rival.color)), 1 - Math.exp(-10 * (1 / 60)));
+      this.rivalVis.update(R.x, R.z, R.rDisp, this.time, flare, this.camera);
     }
   }
 
