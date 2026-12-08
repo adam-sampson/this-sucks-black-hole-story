@@ -4,34 +4,39 @@ import { generate, GOAL_IDS } from './gen.js';
 import { THEME_IDS } from './themes.js';
 import { makeRng } from './rng.js';
 
+// Tutorial tips. when: what makes a tip appear. done: what completes it (the tip
+// stays until then and ticks itself off). mark: what the bouncing marker points at
+// (food · lever · plate · crate · beacon · landmark) or a HUD box to pulse (hud:next · hud:goal).
+// gesture: show the animated drag hand / arrow keys until you move.
 export const TUTORIALS = [
   {
     id: 't1', name: 'Backyard', blurb: 'Move, swallow, grow.',
     opts: { theme: 'nature', goal: 'devour', W: 46, seed: 'backyard-1', devourTarget: 0.6, parTime: 150, cages: 0, noRiver: true, densityMul: 1.1, vignettes: ['homestead', 'pen', 'campsite', 'picnic', 'orchard'] },
     tips: [
-      { when: 'start', text: 'Drag anywhere (or use WASD / arrow keys) to move. Swallow anything smaller than you.' },
-      { when: 'time', at: 9, text: 'Your gravity pulls nearby light things toward you. Bigger hole, longer reach.' },
-      { when: 'size', at: 1.6, text: 'Growing! Things that wobble at your rim are still too big. Come back later.' },
-      { when: 'time', at: 25, text: 'Bottom left shows what you can swallow next, and how close you are.' },
+      { when: 'start', text: 'Drag anywhere (or use WASD / arrow keys) to move.', done: 'moved', gesture: true },
+      { when: 'after', text: 'Swallow anything smaller than you. Try the little flowers and pebbles.', done: 'ate:6', mark: 'food' },
+      { when: 'after', text: 'Your gravity pulls light things toward you. The bigger you get, the farther it reaches.', done: 'time:7' },
+      { when: 'size', at: 1.6, text: 'Growing! Things that wobble at your rim are still too big. Come back for them later.', done: 'time:7' },
+      { when: 'after', text: 'This box shows what you can swallow next, and how close you are.', done: 'time:7', mark: 'hud:next' },
     ],
   },
   {
     id: 't2', name: 'Picnic Lock', blurb: 'Levers and pressure plates.',
     opts: { theme: 'garden', goal: 'breach', W: 50, seed: 'picnic-2', gate: 'both', parTime: 240, cages: 0, leverP: 0.42, crateP: 0.55, noHazards: true },
     tips: [
-      { when: 'start', text: 'The picnic vault is sealed by an anti-gravity barrier. It has two locks: a switch inside, and a pressure plate outside.' },
-      { when: 'nearLever', text: 'Your gravity reaches through the barrier. Get close to the switch: it flips when your Pull matches its number.' },
-      { when: 'nearPlate', text: 'Drag a heavy crate onto the plate with your pull. Careful: if you get big enough, you might eat it!' },
-      { when: 'doorOpen', text: 'The barrier is down, and its pylons are just snacks now. Get to the glowing vault marker.' },
+      { when: 'start', text: 'The picnic vault is sealed by an anti-gravity barrier with two locks: a switch inside, and a pressure plate outside. Eat to grow, then head for the switch.', done: 'nearLever', mark: 'lever' },
+      { when: 'after', text: 'Your gravity reaches through the barrier. The switch flips when your Pull (bottom left) matches its number.', done: 'lever', mark: 'lever' },
+      { when: 'after', text: 'Now the plate. Drag a heavy crate onto it with your pull. Careful: get big enough and you might eat the crate!', done: 'plate', mark: 'crate' },
+      { when: 'doorOpen', text: 'The barrier is down, and its pylons are just snacks now. Get to the glowing vault marker.', done: 'never', mark: 'beacon' },
     ],
   },
   {
     id: 't3', name: 'The Big Oak', blurb: 'Grow big enough for a giant.',
     opts: { theme: 'nature', goal: 'biggame', W: 58, seed: 'oak-3', parTime: 300, cages: 1 },
     tips: [
-      { when: 'start', text: 'See the giant oak marked GOAL? Grow until you can swallow it.' },
-      { when: 'nearLever', text: 'Caged snacks! Pull the lever to open the cage.' },
-      { when: 'size', at: 6, text: 'The size you need is shown at the top. Keep eating!' },
+      { when: 'start', text: 'See the giant oak? Grow until you can swallow it.', done: 'time:7', mark: 'landmark' },
+      { when: 'nearLever', text: 'Caged snacks! Pull the switch to open the cage.', done: 'lever', mark: 'lever' },
+      { when: 'size', at: 6, text: 'The size you need is shown at the top. Keep eating!', done: 'time:7', mark: 'hud:goal' },
     ],
   },
 ];

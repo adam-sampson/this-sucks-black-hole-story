@@ -54,6 +54,7 @@ export class Game {
   // ---------------------------------------------------------------- load ---
   load(level, meta = {}) {
     this.dispose();
+    this.labels = [];
     this.level = level; this.meta = meta;
     this.diff = DIFFICULTY[level.rivalDifficulty || this.difficulty] || DIFFICULTY.normal; // campaign levels set their own
     if (level.rivalGrace != null) this.diff = { ...this.diff, grace: level.rivalGrace };
@@ -174,7 +175,10 @@ export class Game {
     const need = {};
     for (const o of this.objects) if (!o.wall && !o.crate && !o.landmark) { const n = o.k.name; if (!need[n] || o.fit < need[n]) need[n] = o.fit; }
     this.ladder = Object.entries(need).map(([name, fit]) => ({ name, r: fit / CFG.fitRatio })).sort((a, b) => a.r - b.r);
-    this.totalValue = this.objects.reduce((s, o) => s + (o.wall || o.crate || o.landmark ? 0 : o.v), 0);
+    // progress counts each object by its size (√value), so lots of small things you can see add up
+    this.mobiles = this.objects.filter((o) => o.mobile);
+    for (const o of this.mobiles) if (o.mobile.road && o.lane) o.roadC = (o.axis === 'x' ? o.z : o.x) - o.lane * 1.0; // the road a car belongs to
+    this.totalValue = this.objects.reduce((s, o) => s + (o.wall || o.crate || o.landmark ? 0 : Math.sqrt(o.v)), 0);
     this.sortedForCheck = this.objects.slice().sort((a, b) => a.fit - b.fit);
 
     // player and rival
@@ -186,7 +190,7 @@ export class Game {
       this.rival = { x: rv.x, z: rv.z, r: rv.r, rDisp: rv.r, vx: 0, vz: 0, alive: true, mode: 'roam', tx: rv.x, tz: rv.z, retarget: 0, saidNear: false, saidFlee: false, stalkIn: 0, warnT: 0, chaseT: 0, rest: 0, fleeT: 0, chases: 0, escapes: 0 };
       this.rival.stalkIn = this.diff.grace + this.diff.stalkEvery * 0.3;
       this.rivalVis = new HoleVisual(scene, T.rival.color, { ...ST.hole, color: T.rival.color, haloColor: 0xffb0a0, additive: true });
-      this.rivalLabel = makeLabel(T.rival.name.toUpperCase(), { color: '#ffd0d0', scale: 0.9 });
+      this.rivalLabel = makeLabel(T.rival.name.toUpperCase(), { color: '#ffd0d0', scale: 0.9 }); this.labels.push([this.rivalLabel, 0.9]);
       scene.add(this.rivalLabel);
     }
 
@@ -203,13 +207,13 @@ export class Game {
       col.position.y = 7; g.add(col);
       const disc = new THREE.Mesh(track(new THREE.RingGeometry(0.9, 1.4, 32)), track(new THREE.MeshBasicMaterial({ color: 0x7ff3e0, transparent: true, opacity: 0.8, fog: false })));
       disc.rotation.x = -Math.PI / 2; disc.position.y = 0.05; g.add(disc);
-      const lab = makeLabel('VAULT', { color: '#7ff3e0' }); lab.position.y = 4; g.add(lab);
+      const lab = makeLabel('VAULT', { color: '#7ff3e0' }); lab.position.y = 4; g.add(lab); this.labels.push([lab, 1]);
       g.position.set(level.beacon.x, 0, level.beacon.z);
       scene.add(g);
       this.beacon = { x: level.beacon.x, z: level.beacon.z, g, col };
     }
     if (this.landmark) {
-      const lab = makeLabel('GOAL', { color: '#ffd84a', scale: 2.2 });
+      const lab = makeLabel('GOAL', { color: '#ffd84a', scale: 2.2 }); this.labels.push([lab, 2.2]);
       lab.position.set(this.landmark.x, this.landmark.h + 4, this.landmark.z);
       scene.add(lab); this.landmarkLabel = lab;
     }
@@ -230,7 +234,8 @@ export class Game {
     this.stuckTimer = 2;
     this.hudTimer = 0;
     this.leverWarnAt = -10;
-    this.tipsShown = new Set();
+    SFX.playMusic(this.T.id);
+    this.tipsShown = new Set(); this.tipCur = null; this.tipMark = null; this.ui.hideTip?.();
     this.toastCooldown = {};
     this.running = true;
     this.paused = false;
@@ -270,7 +275,7 @@ export class Game {
     const knob = add(new THREE.SphereGeometry(0.12, 10, 8), black, 0, 1.6, 0, pivot);
     const lampMat = M(0xff4a3a, { emissive: 0xff2a1a, emissiveIntensity: 0.9 });
     add(new THREE.SphereGeometry(0.11, 10, 8), lampMat, 0.62, 0.3, 0.42);
-    const label = makeLabel(`PULL ${def.rating}`, { scale: 0.9 }); label.position.y = 2.7; g.add(label);
+    const label = makeLabel(`PULL ${def.rating}`, { scale: 0.9 }); label.position.y = 2.7; g.add(label); this.labels.push([label, 0.9]);
     g.position.set(def.x, 0, def.z);
     if (def.face) g.rotation.y = Math.atan2(def.face[0], def.face[1]);
     this.scene.add(g);
@@ -283,7 +288,7 @@ export class Game {
     const mesh = new THREE.Mesh(track(new THREE.CylinderGeometry(r, r, 0.12, 28)), mat);
     mesh.position.set(def.x, 0.06, def.z); mesh.receiveShadow = true;
     this.scene.add(mesh);
-    const label = makeLabel(`WEIGHT ${this.level.crateWeight || CFG.crateWeight}`, { scale: 0.9 }); label.position.set(def.x, 2.4, def.z); this.scene.add(label);
+    const label = makeLabel(`WEIGHT ${this.level.crateWeight || CFG.crateWeight}`, { scale: 0.9 }); label.position.set(def.x, 2.4, def.z); this.scene.add(label); this.labels.push([label, 0.9]);
     return { def, x: def.x, z: def.z, r, pressed: false, mesh, mat, label };
   }
 
@@ -303,7 +308,7 @@ export class Game {
 
   // ------------------------------------------------------------ matrices ---
   writeMatrix(o) {
-    if (o.state === 3) { _m.makeScale(0, 0, 0); }
+    if (o.state === 3 || o.dust) { _m.makeScale(0, 0, 0); }
     else {
       _qy.setFromAxisAngle(UP, o.yaw);
       if (o.tiltAng > 0.0001) { _ax.set(o.tiltZ, 0, -o.tiltX).normalize(); _q.setFromAxisAngle(_ax, o.tiltAng).multiply(_qy); } else _q.copy(_qy);
@@ -342,7 +347,7 @@ export class Game {
     P.x += P.vx * dt; P.z += P.vz * dt;
     this.collideHoleWalls(P);
     P.x = clamp(P.x, 0.4, this.W - 0.4); P.z = clamp(P.z, 0.4, this.W - 0.4);
-    P.dashCharge = Math.min(1, P.dashCharge + CFG.dashPassive * dt);
+    if (this.dashEnabled) P.dashCharge = Math.min(1, P.dashCharge + CFG.dashPassive * dt); // no hidden charging on levels without dash
 
     this.holeInteract(P, true, dt);
     if (this.rival && this.rival.alive) this.updateRival(dt);
@@ -364,6 +369,12 @@ export class Game {
     this.checkTips();
 
     this.updateCamera(dt);
+    this.updateDust(dt);
+    { // labels keep a readable size on screen as the camera pulls back
+      const k = Math.max(1, this.camera.position.distanceTo(_p.set(this.player.x, 0, this.player.z)) / 16);
+      for (const [sp, base] of this.labels) sp.scale.set(2.6 * base * k, 0.98 * base * k, 1);
+    }
+    SFX.setMusicIntensity(this.rival && this.rival.alive ? (this.rival.mode === 'chase' ? 1 : this.rival.mode === 'warn' ? 0.7 : 0.15) : 0.1);
     this.updatePointers();
     this.updateHoleUniforms();
     this.flush();
@@ -459,9 +470,9 @@ export class Game {
     h.r = Math.sqrt(h.r * h.r + grow);
     if (!isPlayer) return;
     // player rewards and reactions
-    if (!o.wall && !o.crate && !o.landmark) this.stats.eatenValue += o.v;
+    if (!o.wall && !o.crate && !o.landmark) this.stats.eatenValue += Math.sqrt(o.v);
     this.stats.eatenCount++;
-    this.player.dashCharge = Math.min(1, this.player.dashCharge + CFG.dashFromEat * (grow / (before * before * Math.PI)));
+    if (this.dashEnabled) this.player.dashCharge = Math.min(1, this.player.dashCharge + CFG.dashFromEat * (grow / (before * before * Math.PI)));
     SFX.sfxEat(clamp(o.fit / 6, 0, 1));
     const tier = Math.min(5, o.k.tier);
     if (tier >= 1 && tier <= 4 && !this.stats.tiersSeen.has(tier) && this.T.tierLines[tier]) {
@@ -527,6 +538,7 @@ export class Game {
       // walls and map edges
       if (sp > 0.001) {
         this.query(o.x, o.z, o.foot + 3, (w) => { if (w.wall && w.active && w !== o && w.state < 2) this.pushOutOfBox(o, w, Math.max(0.2, o.foot * 0.8)); });
+        this.separate(o);
         o.x = clamp(o.x, o.foot * 0.5, this.W - o.foot * 0.5); o.z = clamp(o.z, o.foot * 0.5, this.W - o.foot * 0.5);
         this.gridMove(o);
       }
@@ -539,10 +551,23 @@ export class Game {
     const P = this.player;
     const fitLimit = CFG.fitRatio * P.r;
     const flee = reachOf(P.r) * 1.5;
-    this.query(P.x, P.z, 34, (o) => {
+    // near things move every frame; far ones keep moving too, just updated twice a second
+    this._farT = (this._farT || 0) + dt;
+    const farStep = this._farT >= 0.5 ? this._farT : 0; if (farStep) this._farT = 0;
+    const stamp = (this._mobStamp = (this._mobStamp || 0) + 1);
+    const step = (o, dt) => {
       const m = o.mobile;
       if (!m || o.state >= 2 || o.pulledT > 0 || o.locked) return;
       let vx, vz, sp;
+      if (m.road && o.uturn) { // turning round at the end of the road: 180° arc into the other lane
+        const u = o.uturn; u.t = Math.min(1, u.t + dt / 1.1);
+        o.yaw = u.yaw0 + Math.PI * u.t * u.dir;
+        const lat = u.lat0 + (u.lat1 - u.lat0) * (0.5 - 0.5 * Math.cos(Math.PI * u.t));
+        if (o.axis === 'x') o.z = lat; else o.x = lat;
+        const fx = Math.cos(o.yaw), fz = -Math.sin(o.yaw); o.x += fx * m.speed * 0.35 * dt; o.z += fz * m.speed * 0.35 * dt;
+        if (u.t >= 1) { o.yaw = u.yaw0 + Math.PI * u.dir; o.lane = -o.lane; o.uturn = null; }
+        this.gridMove(o); this.writeMatrix(o); return;
+      }
       if (m.road) {
         vx = Math.cos(o.yaw); vz = -Math.sin(o.yaw); sp = m.speed;
         const ahead = Math.hypot(P.x - o.x - vx * 3, P.z - o.z - vz * 3);
@@ -567,15 +592,25 @@ export class Game {
       o.x += vx * sp * dt; o.z += vz * sp * dt;
       if (o.home) { const hx = o.x - o.home.x, hz = o.z - o.home.z, hd = Math.hypot(hx, hz); if (hd > o.home.r) { o.x = o.home.x + (hx / hd) * o.home.r; o.z = o.home.z + (hz / hd) * o.home.r; } }
       if (m.road) {
-        if (o.x < -1) o.x = this.W + 0.5; if (o.x > this.W + 1) o.x = -0.5;
-        if (o.z < -1) o.z = this.W + 0.5; if (o.z > this.W + 1) o.z = -0.5;
+        if (o.roadC != null) { // knocked sideways? ease back into the lane
+          const want = o.roadC + o.lane * 1.0;
+          if (o.axis === 'x') o.z += (want - o.z) * Math.min(1, dt * 1.5); else o.x += (want - o.x) * Math.min(1, dt * 1.5);
+        }
+        // near the map edge and heading out: turn round into the other lane (no more teleporting)
+        const along = o.axis === 'x' ? o.x : o.z, out = o.axis === 'x' ? vx : vz;
+        if ((along < 2.5 && out < 0) || (along > this.W - 2.5 && out > 0)) {
+          const lat = o.axis === 'x' ? o.z : o.x, c = o.roadC ?? lat - (o.lane || 1) * 1.0;
+          o.uturn = { t: 0, yaw0: o.yaw, dir: o.axis === 'x' ? (out > 0 ? 1 : -1) * (o.lane > 0 ? 1 : -1) : (out > 0 ? -1 : 1) * (o.lane > 0 ? 1 : -1), lat0: lat, lat1: c - (o.lane || 1) * 1.0 };
+        }
       } else {
         if (o.x < 1 || o.x > this.W - 1 || o.z < 1 || o.z > this.W - 1) { o.heading += Math.PI; o.x = clamp(o.x, 1, this.W - 1); o.z = clamp(o.z, 1, this.W - 1); }
         this.query(o.x, o.z, 3, (w) => { if (w.wall && w.active && w.state < 2 && this.pushOutOfBox(o, w, Math.max(0.2, o.foot))) o.heading += Math.PI * 0.6; });
       }
       this.gridMove(o);
       this.writeMatrix(o);
-    });
+    };
+    this.query(P.x, P.z, 34, (o) => { o._mob = stamp; step(o, dt); });
+    if (farStep) for (const o of this.mobiles) if (o._mob !== stamp) step(o, farStep);
   }
 
   // ------------------------------------------------------------- rival ---
@@ -700,11 +735,12 @@ export class Game {
       const dx = P.x - lv.x, dz = P.z - lv.z, d = Math.hypot(dx, dz) || 1;
       const strongEnough = pull >= lv.rating;
       const state = strongEnough ? 'ok' : 'weak';
-      if (state !== lv.labelState) { lv.labelState = state; lv.label.userData.draw(`PULL ${lv.rating}`, strongEnough ? '#7dff9a' : '#ffffff'); }
+      // state shown by text as well as colour: a tick when you're strong enough
+      if (state !== lv.labelState) { lv.labelState = state; lv.label.userData.draw(strongEnough ? `PULL ${lv.rating} ✓` : `PULL ${lv.rating}`, strongEnough ? '#7dff9a' : '#ffffff'); }
       if (d < R) {
         if (strongEnough) {
           lv.progress = Math.min(1, lv.progress + dt / CFG.leverPullTime);
-          if (lv.progress >= 1) { lv.open = true; lv.lampMat.color.set(0x52e06a); lv.lampMat.emissive.set(0x1a9a3a); lv.label.userData.draw('OFF', '#7dff9a'); SFX.sfxClick(); this.gateStep(lv.def.group, 'Switch thrown.'); }
+          if (lv.progress >= 1) { lv.open = true; lv.lampMat.color.set(0x52e06a); lv.lampMat.emissive.set(0x1a9a3a); lv.label.userData.draw('✓ DONE', '#7dff9a'); SFX.sfxSwitch(); this.gateStep(lv.def.group, 'Switch thrown.'); }
         } else {
           lv.progress = 0.08 + 0.05 * Math.sin(this.time * 30);
           if (this.time - this.leverWarnAt > 6) { this.leverWarnAt = this.time; this.ui.toast(line('leverWeak', { n: lv.rating }), 'bad'); }
@@ -719,6 +755,10 @@ export class Game {
 
   updatePlates() {
     for (const pl of this.plates) {
+      if (!pl.pressed) { // a tick when you're strong enough to drag the crate onto it
+        const ok = pullOf(this.player.r) >= this.plateWeight;
+        if (ok !== pl.okState) { pl.okState = ok; pl.label.userData.draw(ok ? `WEIGHT ${this.plateWeight} ✓` : `WEIGHT ${this.plateWeight}`, ok ? '#7dff9a' : '#ffffff'); }
+      }
       if (pl.crate) continue;
       this.query(pl.x, pl.z, pl.r + 2, (o) => {
         if (pl.crate || o.state >= 2 || o.wall || o.w < this.plateWeight || o.w >= 999) return;
@@ -728,8 +768,8 @@ export class Game {
           this.gridMove(o); this.writeMatrix(o);
           if (!pl.pressed) {
             pl.pressed = true;
-            pl.mat.color.set(0x52d06a); pl.mat.emissive.set(0x1a6030); pl.label.userData.draw('PRESSED', '#7dff9a');
-            SFX.sfxClick(); this.gateStep(pl.def.group, 'Plate pressed.');
+            pl.mat.color.set(0x52d06a); pl.mat.emissive.set(0x1a6030); pl.label.userData.draw('✓ PRESSED', '#7dff9a');
+            SFX.sfxPlate(); this.gateStep(pl.def.group, 'Plate pressed.');
           }
         }
       });
@@ -750,7 +790,7 @@ export class Game {
       if (d.open || !d.requires.length) continue;
       const ok = d.requires.every((id) => this.levers.find((l) => l.def.id === id)?.open || this.plates.find((p) => p.def.id === id)?.pressed);
       if (!ok) continue;
-      d.open = true;
+      d.open = true; SFX.sfxPowerDown(); if (d === this.doors.vault) setTimeout(() => SFX.sfxVault(), 600);
       for (const o of d.segs) this.powerDown(o);
       if (d.id === 'vault') this.say('doorOpen', 'good');
     }
@@ -893,11 +933,23 @@ export class Game {
     if (this.stuckShown || !this.running) return;
     const L = this.level, P = this.player;
     let r2 = P.r * P.r, gain = 0;
+    // food behind a closed cage or vault only counts once you'd be strong enough to open it
+    const crates = this.objects.some((o) => o.crate && o.state < 2);
+    const openable = (gid, r) => {
+      const d = this.doors[gid]; if (!d || d.open) return true;
+      return d.requires.every((id) => {
+        const lv = this.levers.find((l) => l.def.id === id); if (lv) return lv.open || lv.rating <= pullOf(r);
+        const pl = this.plates.find((p) => p.def.id === id); if (pl) return pl.pressed || (crates && this.plateWeight <= pullOf(r));
+        return true;
+      });
+    };
+    const lockedOf = (o) => (o.caged ? o.caged : o.treasure ? 'vault' : null);
     for (const o of this.sortedForCheck) {
       if (o.state >= 2 || !o.active || o.landmark) continue;
       if (o.fit >= CFG.fitRatio * Math.sqrt(r2)) break;
+      const lk = lockedOf(o); if (lk && !openable(lk, Math.sqrt(r2))) continue;
       r2 += growGain(o.v, Math.sqrt(r2), this.W);
-      if (!o.wall && !o.crate) gain += o.v;
+      if (!o.wall && !o.crate) gain += Math.sqrt(o.v);
     }
     const maxR = Math.sqrt(r2), maxPull = pullOf(maxR);
     let stuck = false;
@@ -925,22 +977,74 @@ export class Game {
     }
   }
 
+  // Tutorial tips. A tip with `done` stays up until you do it, then ticks itself
+  // off; `mark` puts a bouncing marker on what to use (or pulses a HUD box).
   checkTips() {
     const tips = this.level.tips;
     if (!tips || !tips.length) return;
     const P = this.player;
+    const cur = this.tipCur;
+    if (cur) { // is the current tip done?
+      const t = tips[cur.i], d = t.done || 'time:9';
+      let ok = false;
+      if (d === 'moved') ok = Math.hypot(P.x - cur.x, P.z - cur.z) > 3;
+      else if (d.startsWith('ate:')) ok = this.stats.eatenCount - cur.eaten >= +d.slice(4);
+      else if (d.startsWith('time:')) ok = this.time - cur.t >= +d.slice(5);
+      else if (d === 'nearLever') ok = this.levers.some((l) => !l.def.cage && Math.hypot(l.x - P.x, l.z - P.z) < reachOf(P.r) + 6);
+      else if (d === 'lever') ok = this.levers.some((l) => l.open);
+      else if (d === 'plate') ok = this.plates.some((p) => p.pressed);
+      if (cur.dismissed) ok = true;
+      if (ok && d !== 'never') { this.tipCur = null; this.ui.tipDone(); this.setTipMark(null); }
+      else { this.updateTipMark(t.mark); return; }
+    }
     for (let i = 0; i < tips.length; i++) {
       if (this.tipsShown.has(i)) continue;
       const t = tips[i];
       let show = false;
       if (t.when === 'start') show = true;
+      else if (t.when === 'after') show = this.tipsShown.has(i - 1) && !this.tipCur && this.time - (this.tipDoneAt || 0) > 0.8;
       else if (t.when === 'time') show = this.time >= t.at;
       else if (t.when === 'size') show = P.r * 2 >= t.at;
       else if (t.when === 'nearLever') show = this.levers.some((l) => Math.hypot(l.x - P.x, l.z - P.z) < reachOf(P.r) + 6);
       else if (t.when === 'nearPlate') show = this.plates.some((p) => Math.hypot(p.x - P.x, p.z - P.z) < reachOf(P.r) + 7);
-      else if (t.when === 'doorOpen') show = Object.values(this.doors).some((d) => d.open && d.id === 'vault');
-      if (show) { this.tipsShown.add(i); this.ui.tip(t.text); break; }
+      else if (t.when === 'doorOpen') show = this.doors.vault && this.doors.vault.open;
+      if (show) {
+        // a later trigger (e.g. the door opening) closes an earlier tip that's still waiting
+        this.tipsShown.add(i);
+        this.tipCur = { i, x: P.x, z: P.z, t: this.time, eaten: this.stats.eatenCount };
+        this.ui.tip(t.text, { sticky: true, gesture: t.gesture, onDismiss: () => { if (this.tipCur && this.tipCur.i === i) this.tipCur.dismissed = true; } });
+        this.updateTipMark(t.mark);
+        break;
+      }
     }
+  }
+  updateTipMark(mark) {
+    if (!mark) { this.setTipMark(null); return; }
+    if (mark.startsWith('hud:')) { this.setTipMark(null); this.ui.pulseHud(mark.slice(4)); return; }
+    const P = this.player; let tg = null;
+    if (mark === 'food') { // the nearest thing you can eat right now
+      let bd = 1e9; this.query(P.x, P.z, 14, (o) => { if (o.state < 2 && !o.wall && o.fit < CFG.fitRatio * P.r) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d > P.r * 1.2 && d < bd) { bd = d; tg = o; } } });
+    } else if (mark === 'lever') tg = this.levers.find((l) => !l.open && !l.def.cage) || this.levers.find((l) => !l.open);
+    else if (mark === 'plate') tg = this.plates.find((p) => !p.pressed);
+    else if (mark === 'crate') tg = this.objects.find((o) => o.crate && o.state < 2 && !this.plates.some((p) => p.crate === o));
+    else if (mark === 'beacon') tg = this.beacon;
+    else if (mark === 'landmark') tg = this.landmark && this.landmark.state < 2 ? this.landmark : null;
+    this.setTipMark(tg);
+  }
+  setTipMark(tg) {
+    if (!this.tipMark) { // a bouncing amber arrow with a ring on the ground
+      const g = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffb35c, transparent: true, opacity: 0.95, depthTest: false });
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 12), mat); cone.rotation.x = Math.PI; cone.renderOrder = 20; g.add(cone);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.95, 32), mat.clone()); ring.rotation.x = -Math.PI / 2; ring.renderOrder = 19; g.add(ring);
+      g.userData = { cone, ring }; g.visible = false; this.scene.add(g); this.tipMark = g;
+    }
+    const g = this.tipMark;
+    if (!tg) { g.visible = false; return; }
+    const sz = Math.max(1, (tg.foot || 1) * 0.9, this.player.r * 0.5), h = (tg.h || 1) * (tg.s || 1);
+    g.visible = true; g.position.set(tg.x, 0.05, tg.z);
+    g.userData.cone.position.y = h + 0.9 * sz + Math.abs(Math.sin(this.time * 4)) * 0.6 * sz; g.userData.cone.scale.setScalar(sz);
+    g.userData.ring.scale.setScalar(sz * (1 + 0.15 * Math.sin(this.time * 4)));
   }
 
   say(key, style) { this.ui.toast(line(key), style); }
@@ -957,6 +1061,48 @@ export class Game {
       prev = step.r;
     }
     return { next: '', nextP: 1 };
+  }
+
+  // ------------------------------------------------- object collisions ---
+  // A moving object pushes against its neighbours instead of passing through
+  // them: lighter ones get shoved (and start sliding), heavier ones stand firm.
+  // Things already falling into a hole, and specks of dust, skip this.
+  // Late game: specks far smaller than you, well outside your reach, fade out so the
+  // screen stays readable. They are still there (Devour still counts them) and come
+  // back as you get near. Checked a few times a second.
+  updateDust(dt) {
+    this._dustT = (this._dustT || 0) - dt; if (this._dustT > 0) return; this._dustT = 0.25;
+    const P = this.player, lim = P.r * 0.08, far = reachOf(P.r) * 1.3;
+    if (P.r < 3 && !this._dustOn) return;
+    this._dustOn = true;
+    for (const o of this.objects) {
+      if (o.state >= 2 || o.wall) continue;
+      const dust = o.fit < lim && Math.hypot(o.x - P.x, o.z - P.z) > far;
+      if (dust !== !!o.dust) { o.dust = dust; this.writeMatrix(o); }
+    }
+  }
+  holes() { return this.rival && this.rival.alive ? [this.player, this.rival] : [this.player]; }
+  separate(o) {
+    if (o.foot < 0.18 || o.locked) return;
+    for (const h of this.holes()) if (Math.hypot(o.x - h.x, o.z - h.z) < h.r * 1.15) return;
+    this.query(o.x, o.z, o.foot + 3, (p) => {
+      if (p === o || p.wall || !p.active || p.state >= 2 || p.foot < 0.18 || p.opening) return;
+      const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz) || 0.001, min = (o.foot + p.foot) * 0.72;
+      if (d >= min) return;
+      const over = min - d, nx = dx / d, nz = dz / d;
+      const wo = Math.min(o.w, 500) + 1, wp = p.locked || p.w >= 999 ? 1e9 : Math.min(p.w, 500) + 1;
+      const shareP = wo / (wo + wp); // how much of the overlap the other object takes
+      o.x += nx * over * (1 - shareP); o.z += nz * over * (1 - shareP);
+      if (shareP > 0.05) {
+        p.x -= nx * over * shareP; p.z -= nz * over * shareP;
+        const vn = o.vx * -nx + o.vz * -nz; // hand on some momentum
+        if (vn > 0) { p.vx += -nx * vn * shareP; p.vz += -nz * vn * shareP; }
+        p.x = clamp(p.x, p.foot * 0.5, this.W - p.foot * 0.5); p.z = clamp(p.z, p.foot * 0.5, this.W - p.foot * 0.5);
+        this.gridMove(p); this.writeMatrix(p); this.anim.add(p);
+      }
+      // lose the velocity pointing into the neighbour
+      const vi = o.vx * -nx + o.vz * -nz; if (vi > 0) { o.vx += nx * vi * 0.8; o.vz += nz * vi * 0.8; }
+    });
   }
 
   // ------------------------------------------------- off-screen pointers ---
@@ -1038,7 +1184,7 @@ export class Game {
     if (this.rival && this.rival.alive) {
       const R = this.rival;
       U[1].set(R.x, R.z, R.rDisp, 1);
-      const flare = R.mode === 'warn' ? 1.2 + Math.sin(this.time * 28) * 0.8 : R.mode === 'chase' ? 0.6 : 0;
+      const flare = R.mode === 'warn' ? (this.reduceMotion ? 1.2 : 1.2 + Math.sin(this.time * 28) * 0.8) : R.mode === 'chase' ? 0.6 : 0; // no strobing with reduced motion
       this.rivalVis.ringMat.uniforms.uColor.value.lerp(R.mode === 'warn' || R.mode === 'chase' ? this._red || (this._red = new THREE.Color(0xff2a1a)) : this._rivalCol || (this._rivalCol = new THREE.Color(this.T.rival.color)), 1 - Math.exp(-10 * (1 / 60)));
       this.rivalVis.update(R.x, R.z, R.rDisp, this.time, flare, this.camera);
     }
@@ -1061,6 +1207,7 @@ export class Game {
       if ((o.isMesh || o.isLine || o.isPoints) && o.geometry) o.geometry.dispose();
       if (o.material && !o.isSprite) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map?.dispose(); m.dispose(); });
       if (o.isSprite) { o.material.map?.dispose(); o.material.dispose(); }
+      if (o.isLight && o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; } // each level's sun has its own shadow map
     });
     this.scene = null;
   }

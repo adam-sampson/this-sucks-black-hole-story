@@ -28,19 +28,21 @@ export function growthCurve(items, r0, growK = CFG.growK, W = 85) {
   const sorted = items.slice().sort((a, b) => a.fit - b.fit);
   let r2 = r0 * r0;
   const pts = [[0, r0]];
-  let eaten = 0;
+  let eaten = 0, share = 0;
   const total = sorted.reduce((s, it) => s + it.v, 0) || 1;
+  const totalShare = sorted.reduce((s, it) => s + Math.sqrt(it.v), 0) || 1;
   for (const it of sorted) {
     if (it.fit >= CFG.fitRatio * Math.sqrt(r2)) break;
     r2 += growGain(it.v, Math.sqrt(r2), W, growK);
-    eaten += it.v;
+    eaten += it.v; share += Math.sqrt(it.v);
     pts.push([eaten / total, Math.sqrt(r2)]);
   }
   const rAt = (f) => {
     for (const [ff, rr] of pts) if (ff >= f) return rr;
     return pts[pts.length - 1][1];
   };
-  return { maxR: Math.sqrt(r2), eatenFrac: eaten / total, rAt };
+  // shareFrac: the Devour measure — each object counts by its size, not its value (size²)
+  return { maxR: Math.sqrt(r2), eatenFrac: eaten / total, shareFrac: share / totalShare, rAt };
 }
 
 export function generate(opts) {
@@ -725,7 +727,8 @@ export function generate(opts) {
 
   // landmark size: about what you can reach after eating ~80% of the map
   const rAlongEarly = (p) => CFG.startRadius * Math.pow(curve.maxR / CFG.startRadius, p);
-  if (level.rival && !opts.rivalR) level.rival.r = Math.max(CFG.rivalStartR, rAlongEarly(opts.rivalP ?? 0.5));
+  // bigger maps get a bigger rival, so the hunt isn't over too soon
+  if (level.rival && !opts.rivalR) level.rival.r = Math.max(CFG.rivalStartR, rAlongEarly(opts.rivalP ?? Math.min(0.62, 0.5 + Math.max(0, W - 60) / 55 * 0.12)));
   if (landmark) {
     const target = CFG.fitRatio * Math.min(curve.rAt(0.55), curve.maxR / 1.15) * 0.93;
     landmark.s = Math.min(1.3, Math.max(0.3, target / fitROf(T.landmark)));
@@ -758,9 +761,9 @@ export function generate(opts) {
   const full = growthCurve(all, CFG.startRadius, CFG.growK, W);
   level.check = {
     ok, rounds, maxR: +curve.maxR.toFixed(2), need: +requirement().toFixed(2),
-    devourReach: +full.eatenFrac.toFixed(2), objects: level.objects.length, gate: gateSpec,
+    devourReach: +full.shareFrac.toFixed(2), objects: level.objects.length, gate: gateSpec,
   };
-  if (goal === 'devour' && full.eatenFrac < level.devourTarget + 0.12) level.devourTarget = Math.max(0.45, +(full.eatenFrac - 0.12).toFixed(2));
+  if (goal === 'devour' && full.shareFrac < level.devourTarget + 0.12) level.devourTarget = Math.max(0.45, +(full.shareFrac - 0.12).toFixed(2));
 
   level.start = start;
   level.noHazards = !!opts.noHazards;

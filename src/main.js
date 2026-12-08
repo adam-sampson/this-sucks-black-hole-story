@@ -18,7 +18,7 @@ import { UI } from './ui.js';
 import { Input } from './input.js';
 import { TUTORIALS, buildTutorial, buildExpedition, CAMPAIGN, buildCampaign, campaignId } from './levels.js';
 import { randomSeed } from './rng.js';
-import { initAudio, setSound } from './audio.js';
+import { initAudio, setSound, playMusic, setMusic } from './audio.js';
 import { THEMES, THEME_IDS } from './themes.js';
 import { GOALS, GOAL_IDS } from './gen.js';
 import { setStyle } from './style.js';
@@ -26,7 +26,7 @@ import { setStyle } from './style.js';
 // ---- save data (safe if storage is blocked) --------------------------------
 const SAVE_KEY = 'bhs-save-v1';
 const save = (() => {
-  let data = { stars: {}, settings: { quality: 'auto', sound: true }, exp: { theme: 'random', goal: 'random', size: 'medium' } };
+  let data = { stars: {}, settings: { quality: 'auto', sound: true, music: true, reduceMotion: false, bigText: false }, exp: { theme: 'random', goal: 'random', size: 'medium' } };
   try { const raw = localStorage.getItem(SAVE_KEY); if (raw) data = { ...data, ...JSON.parse(raw) }; } catch { /* private mode */ }
   return { data, write() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* ignore */ } } };
 })();
@@ -39,6 +39,14 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const ui = new UI();
 const input = new Input(canvas, document.getElementById('joy'), document.querySelector('#joy .knob'));
 const game = new Game(renderer, ui, input);
+// accessibility: reduced motion (no flashing pulses or camera shake) and larger text
+function applyAccess() {
+  const st = save.data.settings;
+  document.documentElement.classList.toggle('reduce-motion', !!st.reduceMotion);
+  document.documentElement.classList.toggle('big-text', !!st.bigText);
+  game.reduceMotion = !!st.reduceMotion;
+}
+applyAccess();
 game.difficulty = save.data.settings.difficulty || 'normal';
 
 let quality = save.data.settings.quality === 'low' ? 'low' : 'high';
@@ -74,6 +82,7 @@ function startLevel(spec) {
   window.__bhs.level = level;
 }
 function toMenu(id = 'scrTitle') {
+  playMusic('menu');
   game.running = false;
   input.enabled = false;
   input.reset();
@@ -139,6 +148,9 @@ function renderSettings() {
   const st = save.data.settings;
   ui.chips('chQuality', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low (faster)']], st.quality, (v) => { st.quality = v; save.write(); autoQ.decided = v !== 'auto'; applyQuality(v === 'low' ? 'low' : 'high'); });
   ui.chips('chSound', [[true, 'On'], [false, 'Off']], st.sound, (v) => { st.sound = v; save.write(); setSound(v); });
+  ui.chips('chMusic', [[true, 'On'], [false, 'Off']], st.music !== false, (v) => { st.music = v; save.write(); setMusic(v); });
+  ui.chips('chMotion', [[false, 'Full'], [true, 'Reduced']], !!st.reduceMotion, (v) => { st.reduceMotion = v; save.write(); applyAccess(); });
+  ui.chips('chText', [[false, 'Normal'], [true, 'Larger']], !!st.bigText, (v) => { st.bigText = v; save.write(); applyAccess(); });
   ui.chips('chDiff', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], st.difficulty || 'normal', (v) => { st.difficulty = v; save.write(); game.difficulty = v; });
 }
 
@@ -202,19 +214,23 @@ document.getElementById('rRetry').onclick = () => startLevel(current);
 const menuFor = () => (current?.type === 'tutorial' ? 'scrTutorials' : current?.type === 'campaign' ? 'scrCampaign' : 'scrTitle');
 document.getElementById('rMenu').onclick = () => toMenu(menuFor());
 
-addEventListener('pointerdown', initAudio, { capture: true });
-addEventListener('keydown', initAudio, { capture: true });
+// audio can only start after a tap or key press; then the menu music begins
+const startAudio = () => { initAudio(); setMusic(save.data.settings.music !== false); if (!game.running) playMusic('menu'); };
+addEventListener('pointerdown', startAudio, { capture: true });
+addEventListener('keydown', startAudio, { capture: true });
 document.addEventListener('visibilitychange', () => { if (document.hidden && game.running && !game.paused) ui.pause(); });
 
 // ---- automatic graphics quality --------------------------------------------
-const autoQ = { decided: save.data.settings.quality !== 'auto', frames: 0, time: 0 };
+// Skips the first 3 s of play (loading hitches), then judges 8 s by the MEDIAN
+// frame time, so one stutter can't push a fast device to low quality.
+const autoQ = { decided: save.data.settings.quality !== 'auto', warm: 0, dts: [] };
 function watchFps(dt) {
   if (autoQ.decided || !game.running || game.paused) return;
-  autoQ.frames++; autoQ.time += dt;
-  if (autoQ.time >= 4) {
-    const fps = autoQ.frames / autoQ.time;
-    autoQ.frames = 0; autoQ.time = 0;
-    if (fps < 40 && quality === 'high') { applyQuality('low'); ui.toast('Switched to faster graphics.'); }
+  if ((autoQ.warm += dt) < 3) return;
+  autoQ.dts.push(dt);
+  if (autoQ.dts.reduce((a, b) => a + b, 0) >= 8) {
+    const sorted = autoQ.dts.slice().sort((a, b) => a - b), fps = 1 / sorted[Math.floor(sorted.length / 2)];
+    if (fps < 40 && quality === 'high') { applyQuality('low'); ui.toast('Switched to faster graphics. You can change this in Settings.'); }
     autoQ.decided = true;
   }
 }

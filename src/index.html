@@ -108,6 +108,17 @@ body:not(.touch) #dashBtn { width: 64px; height: 64px; font-size: 12px; }
 .toast.out { animation: fade .4s forwards; }
 @keyframes pop { from { transform: translateY(-4px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fade { to { transform: translateY(-6px); opacity: 0; } }
+#tip .tick { display: none; width: 26px; height: 26px; border-radius: 50%; background: #7dff9a; color: #10331a; font-weight: 900; place-items: center; flex: none; }
+#tip.done .tick { display: grid; } #tip.done { opacity: .92; }
+#gesture { position: fixed; left: 50%; top: 52%; transform: translate(-50%, -50%); z-index: 12; pointer-events: none; }
+#gesture .hand { width: 54px; height: 54px; border-radius: 50%; border: 3px solid rgba(255,255,255,.85); box-shadow: 0 2px 12px rgba(0,0,0,.4); animation: drag 1.8s ease-in-out infinite; position: relative; }
+#gesture .hand .dot { position: absolute; inset: 14px; border-radius: 50%; background: rgba(255,255,255,.9); }
+@keyframes drag { 0% { transform: translate(-60px, 0); opacity: 0; } 15% { opacity: 1; } 70% { transform: translate(60px, -20px); opacity: 1; } 100% { transform: translate(60px, -20px); opacity: 0; } }
+#gesture .kb { display: none; gap: 6px; } #gesture.keys .hand { display: none; } #gesture.keys .kb { display: flex; }
+#gesture .kb span { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; font: 800 15px/1 var(--font); color: #1a1408; background: rgba(255,255,255,.9); animation: key 1.6s ease-in-out infinite; }
+#gesture .kb span:nth-child(2) { animation-delay: .4s; } #gesture .kb span:nth-child(3) { animation-delay: .8s; } #gesture .kb span:nth-child(4) { animation-delay: 1.2s; }
+@keyframes key { 0%, 60%, 100% { transform: none; background: rgba(255,255,255,.9); } 20% { transform: translateY(3px); background: var(--accent); } }
+.pulse { animation: hudpulse 1s ease-in-out infinite; } @keyframes hudpulse { 50% { box-shadow: 0 0 0 4px var(--accent); } }
 #tip { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(112px + env(safe-area-inset-bottom)); width: min(460px, 92vw); padding: 12px 12px 12px 14px; font-weight: 500; font-size: 15px; line-height: 1.4; z-index: 13; display: flex; gap: 12px; align-items: center;
   background: rgba(20,18,16,0.88); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-radius: var(--hr); box-shadow: inset 0 0 0 1px var(--line), 0 10px 30px rgba(0,0,0,0.35); border-left: 3px solid var(--accent); }
 #tip button { border: 0; background: var(--accent); color: var(--accent-ink); border-radius: 9px; padding: 9px 13px; font-weight: 700; flex: none; min-height: 40px; }
@@ -123,6 +134,10 @@ body:not(.touch) #dashBtn { width: 64px; height: 64px; font-size: 12px; }
 .result .grid span { font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .badge { display: block; text-align: center; color: var(--accent); box-shadow: inset 0 0 0 1px rgba(255,179,92,0.5); background: rgba(255,179,92,0.1); border-radius: 10px; padding: 8px; font-weight: 700; margin-bottom: 12px; }
 .loading { position: fixed; inset: 0; display: grid; place-items: center; z-index: 30; background: var(--ink); font-weight: 700; font-size: 20px; }
+/* accessibility */
+html.big-text body { zoom: 1.18; }
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { animation-duration: 0.001s !important; animation-iteration-count: 1 !important; transition-duration: 0.001s !important; }
+html.reduce-motion #gesture .hand, html.reduce-motion #gesture .kb span { animation: none !important; }
 </style>
 </head>
 <body>
@@ -138,7 +153,8 @@ body:not(.touch) #dashBtn { width: 64px; height: 64px; font-size: 12px; }
   <button id="dashBtn" aria-label="Dash"><div class="inner">DASH</div></button>
 </div>
 <div id="toasts"></div>
-<div id="tip" class="hidden"><div id="tipText"></div><button id="tipOk">Got it</button></div>
+<div id="tip" class="hidden"><div class="tick">✓</div><div id="tipText"></div><button id="tipOk">Got it</button></div>
+<div id="gesture" class="hidden" aria-hidden="true"><div class="hand"><div class="dot"></div></div><div class="kb"><span>W</span><span>A</span><span>S</span><span>D</span></div></div>
 <div id="joy"><div class="knob"></div></div>
 
 <!-- title -->
@@ -184,10 +200,13 @@ body:not(.touch) #dashBtn { width: 64px; height: 64px; font-size: 12px; }
 <!-- settings -->
 <div class="screen hidden" id="scrSettings">
   <h2>Settings</h2>
-  <div class="card">
+  <div class="card scrolly">
     <div class="field"><label>Graphics</label><div class="chips" id="chQuality"></div></div>
     <div class="field"><label>Difficulty</label><div class="chips" id="chDiff"></div><p class="hint" style="text-align:left;margin:6px 0 0">The rival and Expedition maps. Campaign levels set their own.</p></div>
     <div class="field"><label>Sound</label><div class="chips" id="chSound"></div></div>
+    <div class="field"><label>Music</label><div class="chips" id="chMusic"></div></div>
+    <div class="field"><label>Motion</label><div class="chips" id="chMotion"></div></div>
+    <div class="field"><label>Text size</label><div class="chips" id="chText"></div></div>
     <div class="field"><label>Progress</label><button class="chip" id="resetProg">Reset stars</button></div>
     <p class="hint" style="text-align:left">Keyboard: WASD or arrows to move, Space to dash, Esc to pause. Mouse: hold to steer, right-click to dash. Touch: drag anywhere.</p>
   </div>

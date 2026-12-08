@@ -174,7 +174,8 @@ export function makeLabel(text, { color = '#ffffff', bg = 'rgba(20,10,40,0.82)',
     const rr = 26;
     g.beginPath(); if (g.roundRect) g.roundRect(6, 8, 244, 80, rr); else g.rect(6, 8, 244, 80); g.fill();
     g.fillStyle = col;
-    g.font = 'bold 46px system-ui, sans-serif';
+    let fs = 46; g.font = `bold ${fs}px system-ui, sans-serif`;
+    while (fs > 22 && g.measureText(t).width > 224) { fs -= 2; g.font = `bold ${fs}px system-ui, sans-serif`; } // long text shrinks to fit
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(t, 128, 50);
     tex.needsUpdate = true;

@@ -43,7 +43,7 @@ export const CFG = {
   rivalStartR: 1.4,
   rivalSpeedMul: 0.72,
   rivalFleeMul: 0.93,
-  rivalGrowK: 0.12,
+  rivalGrowK: 0.15,
   rivalChaseRange: 16,
   rivalGrace: 35,       // Normal; per-difficulty values in DIFFICULTY below
   rivalWarn: 1.0,       // seconds of telegraph (red ring + growl) before a chase

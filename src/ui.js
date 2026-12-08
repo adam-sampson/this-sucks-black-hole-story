@@ -7,7 +7,7 @@ export class UI {
     this.handlers = {};
     this.lastHud = {};
     this.screens = ['scrTitle', 'scrTutorials', 'scrCampaign', 'scrExpedition', 'scrSettings', 'scrPause', 'scrStuck', 'scrResult'];
-    $('tipOk').onclick = () => this.hideTip();
+    $('tipOk').onclick = () => { this.hideTip(); this.tipDismiss?.(); };
     $('pauseBtn').onclick = () => this.pause();
     $('dashBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.handlers.dash?.(); });
     document.querySelectorAll('[data-back]').forEach((b) => (b.onclick = () => this.show('scrTitle')));
@@ -67,13 +67,26 @@ export class UI {
   }
   clearToasts() { this.toastsEl.innerHTML = ''; }
 
-  tip(text) {
+  // sticky tips stay until the game says they're done (tipDone) or you tap Got it
+  tip(text, opt = {}) {
     $('tipText').textContent = text;
-    $('tip').classList.remove('hidden');
+    $('tip').classList.remove('hidden', 'done');
     clearTimeout(this.tipTimer);
-    this.tipTimer = setTimeout(() => this.hideTip(), 9000);
+    this.tipDismiss = opt.onDismiss || null;
+    if (!opt.sticky) this.tipTimer = setTimeout(() => this.hideTip(), 9000);
+    $('gesture').classList.toggle('hidden', !opt.gesture);
+    $('gesture').classList.toggle('keys', !matchMedia('(pointer: coarse)').matches);
   }
-  hideTip() { $('tip').classList.add('hidden'); }
+  tipDone() { // a tick, then it slides away
+    $('tip').classList.add('done'); $('gesture').classList.add('hidden');
+    clearTimeout(this.tipTimer); this.tipTimer = setTimeout(() => this.hideTip(), 1100);
+  }
+  hideTip() { $('tip').classList.add('hidden'); $('gesture').classList.add('hidden'); }
+  pulseHud(which) {
+    const el = which === 'next' ? $('nextBox') : document.querySelector('.goalbox');
+    if (!el || el.classList.contains('pulse')) return;
+    el.classList.add('pulse'); setTimeout(() => el.classList.remove('pulse'), 7000);
+  }
 
   pause() { this.handlers.pause?.(); }
   showStuck(text) { $('stuckText').textContent = text; this.show('scrStuck'); $('hud').classList.remove('hidden'); this.handlers.stuck?.(); }
