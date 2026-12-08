@@ -16,6 +16,14 @@ Testing: `test/bot.js` is a bot that plays a level at high speed (`window.__runB
 
 The built game is committed at `dist/index.html` (open it in any browser), so it can also be hosted with GitHub Pages.
 
+## Play it
+
+**https://adam-sampson.github.io/this-sucks-black-hole-story/**
+
+Works in any modern browser on a phone or computer. On an iPhone, open it in Safari and use Share → Add to Home Screen to get an app icon.
+
+The page is served by GitHub Pages from the `main` branch. The game itself is the single file `dist/index.html`; the `index.html` at the top only forwards to it.
+
 ## Quality report
 
 Run `./test/run.sh` (about 2 minutes). It builds the game, then runs:
