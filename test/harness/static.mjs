@@ -81,7 +81,7 @@ for (const m of maps) {
       if (ov > maxOv) { maxOv = ov; pair = mix[i].id + '/' + mix[j].id; }
     }
     // a district is reachable if any of its objects can be reached
-    const unreachD = L.districts.filter((d) => !objs.some((o) => o.scene === 'd:' + d.id && reachable(o.x, o.z, o.foot + 1))).length;
+    const unreachD = L.districts.filter((d) => !objs.some((o) => o.scene === 'd:' + d.id && (o.caged || o.treasure || reachable(o.x, o.z, o.foot + 1)))).length; // like check 10: behind a lock you can open counts
     distInfo = { n: mix.length, maxOv: +maxOv.toFixed(2), pair, unreachD };
   }
   const sceneShare = nonTiny.length ? nonTiny.filter((o) => o.scene).length / nonTiny.length : 0;

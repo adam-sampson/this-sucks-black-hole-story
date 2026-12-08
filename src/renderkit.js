@@ -266,12 +266,7 @@ export function groundTexture(level, theme, maxAniso = 4) {
       }
     }
   }
-  for (const lb of P.labels || []) {
-    const fs = Math.min(0.75, (lb.w * 0.9) / (lb.text.length * 0.62)) * ppu;
-    g.font = `800 ${fs}px Inter, "Helvetica Neue", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(0,0,0,0.38)'; g.fillText(lb.text, lb.x * ppu, lb.z * ppu + fs * 0.06);
-    g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillText(lb.text, lb.x * ppu, lb.z * ppu);
-  }
+  // (district names are no longer painted on the ground: the look of each area says enough)
   gradeCanvas(g, S, S);
   // map edge
   g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = ppu * 0.6; g.strokeRect(0, 0, S, S);

@@ -278,7 +278,7 @@ function residential(rng, R, ctx) {
   const out = [];
   if (ctx.far && R.w >= 9 && R.h >= 9 && rng.next() < 0.35) return [{ k: 'apts', x: R.cx, z: R.cz, yaw: 0 }];
   const big = R.w >= 8 && R.h >= 8;
-  const home = big && (ctx.first || rng.next() < 0.55) ? 'townhouse' : 'house'; // a townhouse bridges houses (2.8 m) and towers (5 m)
+  const home = big && (!ctx.shared.town || rng.next() < 0.55) ? 'townhouse' : 'house'; if (home === 'townhouse') ctx.shared.town = true; // the first full-size block always gets one // a townhouse bridges houses (2.8 m) and towers (5 m)
   out.push({ k: home, x: R.cx - (big ? 1.4 : 0), z: R.cz - (big ? 1.2 : 0), yaw: PI });
   if (big) {
     out.push({ k: rng.next() < 0.5 ? 'trampoline' : 'shed', x: R.x1 - 1.4, z: R.z1 - 1.4, yaw: 0 });
@@ -426,15 +426,15 @@ export const REGION_DISTRICTS = {
   garden: [
     { id: 'picnic', name: 'PICNIC BLANKET', rank: 0, start: true, vignettes: ['picnicspill', 'anthill'],
       floor: { tint: '#6aa84f', alpha: 0.35, pattern: 'blanket', dot: '#e8505b', edge: '#c0392b' },
-      palette: { crumb: 6, seed: 3, ant: 4, cookie: 3, berry: 3, cap: 2, acorn: 1, apple: 2, marble: 1, baseball: 1, teacup: 1, sand: 1 },
+      palette: { crumb: 6, seed: 3, ant: 4, petal: 1, cookie: 3, berry: 3, cap: 2, acorn: 1, apple: 2, marble: 1, baseball: 1, teacup: 1, sand: 1 },
       build(rng, ctx) { const out = []; for (let i = 0; i < 5; i++) { const p = ctx.point(2); if (!p) break; for (let j = 0; j < 7; j++) out.push({ k: pickW(rng, { crumb: 3, seed: 1, berry: 1 }), x: p.x + jitter(rng, 1.2), z: p.z + jitter(rng, 1.2) }); } const t = ctx.point(5); if (t) out.push({ k: 'teacup', x: t.x, z: t.z }); return out; } },
     { id: 'flowers', name: 'FLOWER BED', rank: 1, vignettes: ['flowerbed', 'sunflowers', 'fairyring'],
       floor: { tint: '#5a3a22', alpha: 0.5, pattern: 'soil', dot: '#3f2a18', edge: '#6aa84f' },
-      palette: { daisy: 5, tulip: 4, sprout: 3, ladybug: 3, butterfly: 2, clover: 3, dandelion: 2, sunflower: 2, tuft: 2, tallgrass: 1, stone: 1, pot: 1 },
-      build(rng, ctx) { const out = []; for (let i = 0; i < 3; i++) { const p = ctx.point(3); if (!p) break; const k = i % 2 ? 'tulip' : 'daisy'; for (let a = 0; a < 5; a++) for (let b = 0; b < 3; b++) out.push({ k, x: p.x - 2 + a, z: p.z - 1 + b }); } return out; } },
+      palette: { petal: 6, daisy: 2, tulip: 2, sprout: 3, ladybug: 3, butterfly: 2, clover: 3, dandelion: 2, sunflower: 2, tuft: 2, tallgrass: 1, stone: 1, baseball: 1, pot: 1 },
+      build(rng, ctx) { const out = []; for (let i = 0; i < 3; i++) { const p = ctx.point(3); if (!p) break; const k = i % 2 ? 'tulip' : 'daisy'; for (let a = 0; a < 3; a++) for (let b = 0; b < 2; b++) out.push({ k, x: p.x - 2.3 + a * 2.3, z: p.z - 1.1 + b * 2.3 }); } return out; } },
     { id: 'veg', name: 'VEGETABLE PATCH', rank: 2, vignettes: [],
       floor: { tint: '#6b4a2a', alpha: 0.55, pattern: 'furrows', dot: '#4f3520', edge: '#8a6440' },
-      palette: { carrot: 4, lettuce: 3, tomato: 2, snail: 2, caterpillar: 2, worm: 2, sprout: 2, leaf: 1, stone: 1, pumpkin: 1 },
+      palette: { carrot: 4, lettuce: 3, tomato: 2, snail: 2, caterpillar: 2, worm: 2, sprout: 2, leaf: 1, stone: 1, baseball: 1 }, // the pumpkin is placed once, by the layout below
       build(rng, ctx) { // straight planting rows
         const out = []; const c = ctx.point(6); if (!c) return out;
         const rows = [['carrot', 1.0], ['lettuce', 2.1], ['tomato', 3.4], ['carrot', 1.0], ['lettuce', 2.1]];
@@ -445,7 +445,7 @@ export const REGION_DISTRICTS = {
       } },
     { id: 'woodpile', name: 'WOODPILE CORNER', rank: 3, vignettes: ['toys'],
       floor: { tint: '#7a6a5a', alpha: 0.45, pattern: 'chips', dot: '#5a3a22', edge: '#8a6440' },
-      palette: { bark: 5, twig: 3, gpebble: 3, beetle: 3, spider: 2, brick: 2, bigbrick: 1, stone: 2, gmush: 2, fern: 2, leaf: 2, glog: 1, wcan: 1, trowel: 1, baseball: 1 },
+      palette: { bark: 5, twig: 3, gpebble: 3, beetle: 3, spider: 2, brick: 2, bigbrick: 1, stone: 2, gmush: 2, fern: 2, leaf: 2, wcan: 1, trowel: 1, baseball: 1 }, // the fallen log is placed once, by the layout below
       build(rng, ctx) { const out = []; const p = ctx.point(5); if (p) out.push({ k: 'glog', x: p.x, z: p.z, yaw: rng.next() * PI }); for (let i = 0; i < 25; i++) { const q = ctx.point(0.5); if (q) out.push({ k: 'bark', x: q.x, z: q.z }); } return out; } },
   ],
   alien: [
@@ -483,5 +483,44 @@ export const REGION_DISTRICTS = {
         const r = ctx.point(5); if (r) out.push({ k: 'radar', x: r.x, z: r.z });
         return out;
       } },
+  ],
+};
+
+// ============================================================================
+// CAGE PRIZES: each theme's cage holds one glowing prize surrounded by treats.
+// Eating the prize gives a big growth boost and a full dash charge.
+// ============================================================================
+export const PRIZE_KINDS = {
+  city: [
+    K({ id: 'gdonut', name: 'golden donut', tier: 2, r: 1.0, fitR: 0.95, h: 0.8, prize: true, parts: [
+      { s: 'torus', d: [0.62, 0.34], p: [0, 0.36, 0], r: [PI / 2, 0, 0], c: 0xffc93c, e: 1 },
+      { s: 'torus', d: [0.62, 0.3], p: [0, 0.48, 0], r: [PI / 2, 0, 0], k: [1, 1, 0.5], c: 0xff7ab8 },
+      { s: 'box', d: [0.14, 0.04, 0.04], p: [0.5, 0.66, 0.2], r: [0, 0.6, 0], c: 0x58c0ff }, { s: 'box', d: [0.14, 0.04, 0.04], p: [-0.4, 0.66, -0.35], r: [0, -0.4, 0], c: 0x7dff9a },
+      { s: 'box', d: [0.14, 0.04, 0.04], p: [-0.2, 0.66, 0.5], r: [0, 1.2, 0], c: 0xffffff }, { s: 'box', d: [0.14, 0.04, 0.04], p: [0.35, 0.66, -0.45], r: [0, 2.0, 0], c: 0xffd23f }] }),
+    K({ id: 'donut', name: 'donut', tier: 1, r: 0.32, h: 0.25, colors: [0xff7ab8, 0x7a4a2a, 0xf5f5f5], parts: [
+      { s: 'torus', d: [0.2, 0.11], p: [0, 0.11, 0], r: [PI / 2, 0, 0], c: 0xd99a55 }, { s: 'torus', d: [0.2, 0.09], p: [0, 0.15, 0], r: [PI / 2, 0, 0], k: [1, 1, 0.5], c: '$' }] }),
+  ],
+  nature: [
+    K({ id: 'honeypot', name: 'honey pot', tier: 2, r: 0.9, h: 1.5, prize: true, parts: [
+      { s: 'sph', d: [0.72, 14, 9], k: [1, 0.9, 1], p: [0, 0.68, 0], c: 0xd98a1a, e: 1 }, { s: 'cyl', d: [0.45, 0.5, 0.25, 14], p: [0, 1.32, 0], c: 0xc0761a },
+      { s: 'cyl', d: [0.5, 0.5, 0.08, 14], p: [0, 1.36, 0], c: 0xfff0c0 }, { s: 'box', d: [0.08, 0.9, 0.08], p: [0.15, 1.6, 0], r: [0, 0, 0.3], c: 0x8a5a33 },
+      { s: 'sph', d: [0.12, 8, 5], k: [1, 1.6, 1], p: [0.55, 1.0, 0.3], c: 0xffc93c, e: 1 }] }),
+    K({ id: 'honeycomb', name: 'honeycomb', tier: 1, r: 0.35, h: 0.2, parts: [
+      { s: 'cyl', d: [0.3, 0.3, 0.18, 6], p: [0, 0.09, 0], c: 0xf2b134 }, { s: 'cyl', d: [0.2, 0.2, 0.2, 6], p: [0, 0.1, 0], c: 0xffd23f, e: 1 }] }),
+  ],
+  garden: [
+    K({ id: 'sugarpile', name: 'sugar cube pile', tier: 2, r: 1.0, h: 1.3, prize: true, parts: [
+      { s: 'box', d: [0.6, 0.6, 0.6], p: [-0.3, 0.3, 0.1], r: [0, 0.3, 0], c: 0xffffff, e: 1 }, { s: 'box', d: [0.6, 0.6, 0.6], p: [0.35, 0.3, -0.2], r: [0, -0.2, 0], c: 0xffffff, e: 1 },
+      { s: 'box', d: [0.6, 0.6, 0.6], p: [0.05, 0.3, 0.5], r: [0, 0.9, 0], c: 0xffffff, e: 1 }, { s: 'box', d: [0.6, 0.6, 0.6], p: [0, 0.9, 0.05], r: [0.2, 0.5, 0.1], c: 0xffffff, e: 1 }] }),
+    K({ id: 'sugar', name: 'sugar cube', tier: 1, r: 0.3, h: 0.45, parts: [
+      { s: 'box', d: [0.42, 0.42, 0.42], p: [0, 0.21, 0], c: 0xfafafa }] }),
+  ],
+  alien: [
+    K({ id: 'powercore', name: 'power core', tier: 2, r: 0.9, h: 1.9, prize: true, parts: [
+      { s: 'cyl', d: [0.7, 0.8, 0.25, 10], p: [0, 0.12, 0], c: 0x4a4d55 }, { s: 'sph', d: [0.5, 14, 9], p: [0, 1.0, 0], c: 0x7ff3e0, e: 1 },
+      { s: 'torus', d: [0.62, 0.06], p: [0, 1.0, 0], c: 0xff5ff0, e: 1 }, { s: 'torus', d: [0.62, 0.06], p: [0, 1.0, 0], r: [PI / 2, 0, 0], c: 0xff5ff0, e: 1 },
+      { s: 'cyl', d: [0.1, 0.1, 1.6, 6], p: [0.65, 0.9, 0], c: 0x8a929e }, { s: 'cyl', d: [0.1, 0.1, 1.6, 6], p: [-0.65, 0.9, 0], c: 0x8a929e }] }),
+    K({ id: 'cell', name: 'energy cell', tier: 1, r: 0.25, h: 0.6, parts: [
+      { s: 'cyl', d: [0.18, 0.18, 0.5, 8], p: [0, 0.25, 0], c: 0x7ff3e0, e: 1 }, { s: 'cyl', d: [0.2, 0.2, 0.08, 8], p: [0, 0.54, 0], c: 0x4a4d55 }] }),
   ],
 };

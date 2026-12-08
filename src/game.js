@@ -141,7 +141,7 @@ export class Game {
       const km = this.kindMeshes[d.kind];
       const o = {
         k, km, idx: km.n++, x: d.x, z: d.z, y: 0, yaw: d.yaw, s: d.s, sc: 1,
-        fit: d.crate && level.crateFit ? level.crateFit : fitROf(k, d.s), foot: k.r * d.s, h: k.h * d.s, v: valueOf(k, d.s),
+        fit: d.crate && level.crateFit ? level.crateFit : fitROf(k, d.s), foot: k.r * d.s, h: k.h * d.s, v: valueOf(k, d.s), long: k.long || null, minor: (k.minor || 0) * d.s,
         w: d.crate ? (level.crateWeight || CFG.crateWeight) : (k.wall || d.landmark ? 999 : TIER_WEIGHT[Math.min(5, k.tier)]),
         mobile: k.mobile && !d.mobileOff ? k.mobile : null, lane: d.lane, axis: d.axis,
         state: 0, vx: 0, vz: 0, tiltAng: 0, tiltX: 1, tiltZ: 0, pulledT: 0,
@@ -235,7 +235,7 @@ export class Game {
     this.hudTimer = 0;
     this.leverWarnAt = -10;
     SFX.playMusic(this.T.id);
-    this.tipsShown = new Set(); this.tipCur = null; this.tipMark = null; this.ui.hideTip?.();
+    this.tipsShown = new Set(); this.tipCur = null; this.tipMark = null; this.tipFood = null; this._saidFixture = false; this.ui.hideTip?.();
     this.toastCooldown = {};
     this.running = true;
     this.paused = false;
@@ -370,6 +370,7 @@ export class Game {
 
     this.updateCamera(dt);
     this.updateDust(dt);
+    this.updateFixtures(dt);
     { // labels keep a readable size on screen as the camera pulls back
       const k = Math.max(1, this.camera.position.distanceTo(_p.set(this.player.x, 0, this.player.z)) / 16);
       for (const [sp, base] of this.labels) sp.scale.set(2.6 * base * k, 0.98 * base * k, 1);
@@ -438,7 +439,7 @@ export class Game {
       const dx = h.x - o.x, dz = h.z - o.z;
       const d = Math.hypot(dx, dz) || 0.0001;
       const fits = o.fit < fitLimit;
-      if (fits && d < h.r * 0.95 - o.foot * 0.45) { this.startFall(o, h, isPlayer); return; }
+      if (fits && d < h.r * 0.95 - (o.long ? Math.max(o.minor, o.fit * 0.6) : o.foot) * 0.45) { this.startFall(o, h, isPlayer); return; } // long things start falling once their middle is over the hole
       if (o.wall) return;
       const dEdge = Math.max(0, d - o.foot * 0.5);
       if (dEdge < R && o.w <= P && !o.locked) {
@@ -474,6 +475,11 @@ export class Game {
     this.stats.eatenCount++;
     if (this.dashEnabled) this.player.dashCharge = Math.min(1, this.player.dashCharge + CFG.dashFromEat * (grow / (before * before * Math.PI)));
     SFX.sfxEat(clamp(o.fit / 6, 0, 1));
+    if (o.k.prize && isPlayer) { // a cage prize: a big bonus, a full dash and a line
+      h.r = Math.sqrt(h.r * h.r + grow * 2);
+      if (this.dashEnabled) h.dashCharge = 1;
+      this.ui.toast(line('prize', { name: o.k.name }), 'good'); SFX.sfxBadge();
+    }
     const tier = Math.min(5, o.k.tier);
     if (tier >= 1 && tier <= 4 && !this.stats.tiersSeen.has(tier) && this.T.tierLines[tier]) {
       this.stats.tiersSeen.add(tier);
@@ -499,14 +505,25 @@ export class Game {
       const k = 1 - Math.exp(-(o.y < -0.02 ? 5 : 9) * dt);
       o.x += (h.x - o.x) * k; o.z += (h.z - o.z) * k;
       const dx = h.x - o.x, dz = h.z - o.z, d = Math.hypot(dx, dz);
-      const room = Math.max(0, h.r * 0.92 - o.foot * o.sc);
+      // long thin things (benches, logs, cars) only need their width to fit: they tip in end first
+      const room = Math.max(0, h.r * 0.92 - (o.long ? o.minor : o.foot) * o.sc);
       if (d <= room + h.r * 0.04 || o.fallT > 0.45 || o.y < -0.02) {
         o.vy += 18 * dt * (1 + h.r * 0.12);
         o.y -= o.vy * dt;
       }
-      if (d > 0.01) { o.tiltX = dx / d; o.tiltZ = dz / d; }
-      o.tiltAng += (Math.min(0.14, 0.4 * (2 * o.foot) / Math.max(o.h, 0.1)) - o.tiltAng) * Math.min(1, dt * 6);
-      o.yaw += o.spin * dt;
+      if (o.long) {
+        // tip about the short axis so the long axis swings down into the hole
+        const c = Math.cos(o.yaw), sn = Math.sin(o.yaw);
+        const lx = o.long === 'x' ? c : sn, lz = o.long === 'x' ? -sn : c;
+        const side = (lx * (h.x - o.x) + lz * (h.z - o.z)) >= 0 ? 1 : -1; // the end nearer the middle goes down first
+        o.tiltX = lx * side; o.tiltZ = lz * side;
+        const want = o.y < -0.02 || d <= room + h.r * 0.04 ? 1.35 : 0.35;
+        o.tiltAng += (want - o.tiltAng) * Math.min(1, dt * 5);
+      } else {
+        if (d > 0.01) { o.tiltX = dx / d; o.tiltZ = dz / d; }
+        o.tiltAng += (Math.min(0.14, 0.4 * (2 * o.foot) / Math.max(o.h, 0.1)) - o.tiltAng) * Math.min(1, dt * 6);
+      }
+      if (!o.long) o.yaw += o.spin * dt;
       const sunk = Math.max(0, -o.y - o.h * 0.25);
       o.sc = Math.max(0.05, 1 - sunk / (h.r * 2.2 + o.h));
       if (o.y < -(o.h + h.r * 2.5) || o.fallT > 3) { o.state = 3; this.falling.splice(i, 1); }
@@ -1022,8 +1039,14 @@ export class Game {
     if (!mark) { this.setTipMark(null); return; }
     if (mark.startsWith('hud:')) { this.setTipMark(null); this.ui.pulseHud(mark.slice(4)); return; }
     const P = this.player; let tg = null;
-    if (mark === 'food') { // the nearest thing you can eat right now
-      let bd = 1e9; this.query(P.x, P.z, 14, (o) => { if (o.state < 2 && !o.wall && o.fit < CFG.fitRatio * P.r) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d > P.r * 1.2 && d < bd) { bd = d; tg = o; } } });
+    if (mark === 'food') { // one thing you can eat; the marker stays on it until it's gone (no hopping between objects)
+      const cur = this.tipFood;
+      if (cur && cur.state < 2 && Math.hypot(cur.x - P.x, cur.z - P.z) < 18) tg = cur;
+      else {
+        let bd = 1e9;
+        this.query(P.x, P.z, 14, (o) => { if (o.state < 2 && !o.wall && !this.anim.has(o) && o.fit < CFG.fitRatio * P.r * 0.8) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d > reachOf(P.r) && d < bd) { bd = d; tg = o; } } });
+        this.tipFood = tg;
+      }
     } else if (mark === 'lever') tg = this.levers.find((l) => !l.open && !l.def.cage) || this.levers.find((l) => !l.open);
     else if (mark === 'plate') tg = this.plates.find((p) => !p.pressed);
     else if (mark === 'crate') tg = this.objects.find((o) => o.crate && o.state < 2 && !this.plates.some((p) => p.crate === o));
@@ -1080,6 +1103,34 @@ export class Game {
       const dust = o.fit < lim && Math.hypot(o.x - P.x, o.z - P.z) > far;
       if (dust !== !!o.dust) { o.dust = dust; this.writeMatrix(o); }
     }
+  }
+  // Once a lock's job is done (its barrier is down), the switch and the plate are
+  // just more things to eat, and a crate sitting on the plate comes loose.
+  updateFixtures(dt) {
+    const P = this.player, lim = CFG.fitRatio * P.r;
+    const done = (gid) => !gid || !this.doors[gid] || this.doors[gid].open;
+    for (const lv of this.levers) {
+      if (lv.eatT != null) { // being swallowed: sink, shrink and spin
+        lv.eatT += dt; const t = Math.min(1, lv.eatT / 0.6);
+        lv.g.position.set(lv.x + (P.x - lv.x) * t, -t * 1.5, lv.z + (P.z - lv.z) * t); lv.g.scale.setScalar(1 - t * 0.9); lv.g.rotation.y += dt * 6;
+        if (t >= 1) lv.g.visible = false;
+        continue;
+      }
+      if (!lv.open || !done(lv.def.group) || lim <= 0.85) continue;
+      if (Math.hypot(lv.x - P.x, lv.z - P.z) < P.r * 0.95 - 0.35) { lv.eatT = 0; lv.label.visible = false; this.fixtureEaten(0.85); if (!this._saidFixture) { this._saidFixture = true; this.ui.toast(line('fixture'), 'good'); } }
+    }
+    for (const pl of this.plates) {
+      if (!pl.pressed || !done(pl.def.group)) continue;
+      if (pl.crate && pl.crate.locked) { pl.crate.locked = false; } // the crate is free to eat now
+      if (pl.eatT != null) { pl.eatT += dt; const t = Math.min(1, pl.eatT / 0.5); pl.mesh.position.y = 0.06 - t; pl.mesh.scale.setScalar(1 - t * 0.9); if (t >= 1) pl.mesh.visible = false; continue; }
+      if (lim > pl.r && Math.hypot(pl.x - P.x, pl.z - P.z) < P.r * 0.95 - pl.r * 0.45) { pl.eatT = 0; pl.label.visible = false; this.fixtureEaten(pl.r); }
+    }
+  }
+  fixtureEaten(fit) {
+    const P = this.player, before = P.r;
+    P.r = Math.sqrt(P.r * P.r + growGain(fit * fit, P.r, this.W));
+    this.stats.eatenCount++;
+    SFX.sfxEat(clamp(fit / 6, 0, 1));
   }
   holes() { return this.rival && this.rival.alive ? [this.player, this.rival] : [this.player]; }
   separate(o) {

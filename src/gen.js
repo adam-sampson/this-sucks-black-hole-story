@@ -300,23 +300,31 @@ export function generate(opts) {
   // cages: optional bonus pockets
   const cageCount = opts.cages ?? (W >= 60 ? rng.int(1, 2) : 0);
   for (let i = 0; i < cageCount; i++) {
-    const spot = reserveSpot(16, 7, 300, avoidList);
+    // a bigger cage (3 barrier segments a side) with a prize in the middle
+    let spot = reserveSpot(16, 8.5, 300, avoidList), nSeg = 3;
+    if (!spot) { spot = reserveSpot(16, 7, 300, avoidList); nSeg = 2; }
     if (!spot) break;
     const side = sideFacing(spot.x, spot.z, W / 2, W / 2); // face the map centre so the switch is reachable
     const gid = `cage${i}`;
-    const box = buildBox(spot.x, spot.z, 2, side, gid);
+    const box = buildBox(spot.x, spot.z, nSeg, side, gid);
     const [nx, nz] = box.nrm;
-    const lx = spot.x + nx * 2.3, lz = spot.z + nz * 2.3;
+    const lx = spot.x + nx * (nSeg * 1.75 - 1.2), lz = spot.z + nz * (nSeg * 1.75 - 1.2); // just inside the wall, within reach from outside
     level.levers.push({ id: `LC${i}`, x: lx, z: lz, rating: 0, group: gid, cage: true, face: [nx, nz] });
     level.doors[gid] = { requires: [`LC${i}`], open: false };
-    avoidList.push({ x: spot.x, z: spot.z, r: 7 });
-    const ck = T.kinds.filter((k) => k.tier === 2 || (k.tier === 1 && rng.chance(0.4)));
+    avoidList.push({ x: spot.x, z: spot.z, r: nSeg === 3 ? 8.5 : 7 });
+    const prize = T.kinds.find((k) => k.prize), treat = T.kinds.find((k) => k.id === { city: 'donut', nature: 'honeycomb', garden: 'sugar', alien: 'cell' }[T.id]);
     const inCage = [];
-    for (let j = 0; j < 5; j++) {
-      const k = rng.pick(ck), sc = rng.range(0.7, 0.85), fr = k.r * sc;
+    const room = nSeg === 3 ? 3.6 : 2.4;
+    if (prize) { // the prize sits in the middle, a little back from the switch
+      const px = spot.x - nx * 0.8, pz = spot.z - nz * 0.8;
+      inCage.push({ x: px, z: pz, r: prize.r }); addObj(prize.id, px, pz, { s: 1, caged: gid, mobileOff: true, yaw: rng.range(0, 6.28) });
+    }
+    const ck = treat ? [treat, treat, ...T.kinds.filter((k) => k.tier === 2 && !k.prize && k.scatter !== false)] : T.kinds.filter((k) => k.tier === 2 || (k.tier === 1 && rng.chance(0.4)));
+    for (let j = 0; j < (nSeg === 3 ? 10 : 5); j++) {
+      const k = j < 6 && treat ? treat : rng.pick(ck), sc = rng.range(0.8, 1.0), fr = k.r * sc;
       let x, z, ok = false;
-      for (let t = 0; t < 10 && !ok; t++) {
-        const a = Math.atan2(-nz, -nx) + (j - 2) * 0.55 + rng.range(-0.25, 0.25), d = rng.range(1.0, 2.4);
+      for (let t = 0; t < 14 && !ok; t++) {
+        const a = rng.range(0, Math.PI * 2), d = rng.range(1.4, room);
         x = spot.x + Math.cos(a) * d; z = spot.z + Math.sin(a) * d;
         ok = inCage.every((q) => Math.hypot(q.x - x, q.z - z) > (q.r + fr) * 0.65);
       }
@@ -428,6 +436,14 @@ export function generate(opts) {
     const rest = [...must, ...defs.filter((d) => d !== first && !d.always).sort(() => rng.next() - 0.5)].slice(0, seeds.length - 1).sort((a, b) => a.rank - b.rank);
     const order = seeds.map((s0, i) => i).sort((a, b) => dist2(seeds[a], { cx: start.x, cz: start.z }) - dist2(seeds[b], { cx: start.x, cz: start.z }));
     const typeOf = []; order.forEach((si, n) => { typeOf[si] = n === 0 ? first : rest[n - 1]; });
+    // a must-have district (homes) shouldn't land where a vault or cage already took most of the space:
+    // swap it with the freest other district (never the start's)
+    const freeOf = (si) => { let f = 0, t = 0; for (const b of blocks) if (b.seed === si) for (let z = Math.ceil(b.z0); z < b.z1; z++) for (let x = Math.ceil(b.x0); x < b.x1; x++) { t++; if (!occ[z * W + x]) f++; } return t ? f / t : 0; };
+    for (let si = 0; si < seeds.length; si++) if (typeOf[si]?.always && freeOf(si) < 0.5) {
+      let best = -1, bf = freeOf(si);
+      for (let sj = 0; sj < seeds.length; sj++) if (sj !== si && typeOf[sj] !== first && freeOf(sj) > bf) { bf = freeOf(sj); best = sj; }
+      if (best >= 0) [typeOf[si], typeOf[best]] = [typeOf[best], typeOf[si]];
+    }
     level.districts = [];
     const farD = Math.max(...blocks.map((b) => Math.hypot(b.cx - start.x, b.cz - start.z)));
     for (let si = 0; si < seeds.length; si++) {
@@ -435,12 +451,13 @@ export function generate(opts) {
       const mine = blocks.filter((b) => b.seed === si);
       const did = 'd:' + def.id;
       level.districts.push({ id: def.id, name: def.name, blocks: mine.map((b) => [b.x0, b.z0, b.x1, b.z1]) });
+      const shared = {}; // lets a district's blocks coordinate (e.g. homes: at least one townhouse)
       mine.forEach((b, bi) => {
         paint.districts.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, floor: def.floor });
         const far = Math.hypot(b.cx - start.x, b.cz - start.z) > farD * 0.55;
         const placed = [];
-        for (const it of def.build(rng, b, { first: bi === 0, far })) {
-          const k = K[it.k]; if (!k) continue;
+        for (const it of def.build(rng, b, { first: bi === 0, far, shared })) {
+          const k = K[it.k]; if (!k) { console.warn('district', def.id, 'builds a missing object:', it.k); continue; }
           // builders lay out with the front at low z; mirror so tall back rows sit north, away from the camera
           it.z = b.z0 + b.z1 - it.z; if (it.yaw != null) it.yaw = Math.PI - it.yaw;
           const sc = it.s ?? 1, fr = k.r * sc;
@@ -501,6 +518,7 @@ export function generate(opts) {
     const regs = seeds.map((q, r) => ({ idx: r }));
     order.forEach((r, k) => { regs[r].def = k === 0 ? first : rest[k - 1]; });
     for (const rg of regs) { rg.scene = 'd:' + rg.def.id; rg.cells = []; }
+    for (const rg of regs) for (const id of Object.keys(rg.def.palette)) if (!K[id]) console.warn('district', rg.def.id, 'names a missing object:', id); // caught by the console test
     for (let c = 0; c < n * n; c++) regs[grid[c]].cells.push(c);
     const regionAt = (x, z) => { const i = Math.floor(x / cs), j = Math.floor(z / cs); return i < 0 || j < 0 || i >= n || j >= n ? -1 : grid[j * n + i]; };
     // distance (m) from a point to its region's edge, on the coarse grid
@@ -541,7 +559,7 @@ export function generate(opts) {
       };
       const placed = [];
       for (const it of rg.def.build(rng, ctx)) {
-        const k = K[it.k]; if (!k) continue;
+        const k = K[it.k]; if (!k) { console.warn('district', rg.def.id, 'builds a missing object:', it.k); continue; }
         const fr = k.r * (it.s ?? 1);
         if (!inMap(it.x, it.z, Math.min(fr, 1))) continue;
         if (!areaFree(it.x, it.z, Math.max(0.2, fr * 0.6), it.water ? (tt) => tt === 0 || tt === 3 : (tt) => tt === 0)) continue;
@@ -765,6 +783,8 @@ export function generate(opts) {
   };
   if (goal === 'devour' && full.shareFrac < level.devourTarget + 0.12) level.devourTarget = Math.max(0.45, +(full.shareFrac - 0.12).toFixed(2));
 
+  // a district the vault or a cage swallowed whole has nothing of its own left: don't list it
+  if (level.districts) level.districts = level.districts.filter((d) => level.objects.some((o) => o.scene === 'd:' + d.id));
   level.start = start;
   level.noHazards = !!opts.noHazards;
   level.kinds = K;

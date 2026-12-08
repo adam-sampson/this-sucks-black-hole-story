@@ -115,7 +115,7 @@ function renderCampaign() {
     if (c.stage !== stage) {
       stage = c.stage;
       const h = document.createElement('div'); h.className = 'stagehead';
-      h.textContent = { early: 'Early', middle: 'Middle', late: 'Late' }[stage];
+      h.textContent = { early: 'Early · Small Fry', middle: 'Middle · Getting Heavy', late: 'Late · Supermassive' }[stage];
       el.appendChild(h);
     }
     const s = save.data.stars[campaignId(c.n)] || 0, open = campaignOpen(c.n);

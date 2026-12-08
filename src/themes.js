@@ -5,8 +5,14 @@
 // Shapes: box [w,h,d] · cyl [rTop,rBot,h,segs?] · cone [r,h,segs?] · sph [r]
 //         ico [r] · dome [r] · torus [R,tube]
 // ============================================================================
-import { CITY_DISTRICT_KINDS, NATURE_DISTRICT_KINDS, GARDEN_DISTRICT_KINDS, ALIEN_DISTRICT_KINDS } from './districts.js';
+import { CITY_DISTRICT_KINDS, NATURE_DISTRICT_KINDS, GARDEN_DISTRICT_KINDS, ALIEN_DISTRICT_KINDS, PRIZE_KINDS } from './districts.js';
 const PI = Math.PI;
+
+// Scale a model's parts by f (positions and sizes; segment counts stay as they are).
+function scaleParts(parts, f) {
+  const nDims = { box: 3, cyl: 3, sph: 1, cone: 2, dome: 1, ico: 1, gable: 3, plane: 2 };
+  return parts.map((q) => ({ ...q, p: q.p ? q.p.map((v) => v * f) : q.p, d: q.d.map((v, i) => (i < (nDims[q.s] ?? q.d.length) ? v * f : v)) }));
+}
 const wheel = (x, z, rr = 0.22, y = rr) => ({ s: 'cyl', d: [rr, rr, 0.14, 10], p: [x, y, z], r: [PI / 2, 0, 0], c: 0x222222 });
 
 // Weight by tier = Pull number needed before the hole can drag it.
@@ -286,10 +292,35 @@ const ALIEN = {
   tierLines: [null, 'Crystal clusters. Shiny and crunchy.', 'Rovers now. Houston, this sucks.', 'Domes and rockets. Mission control is sweating.', 'Launch rockets. Nobody is going home.'],
 };
 
-CITY.kinds.push(...CITY_DISTRICT_KINDS);
-NATURE.kinds.push(...NATURE_DISTRICT_KINDS);
-GARDEN.kinds.push(...GARDEN_DISTRICT_KINDS);
-ALIEN.kinds.push(...ALIEN_DISTRICT_KINDS);
+// Footprint half-extents of a model (x and z), from its parts. Long thin things
+// (benches, logs, canoes…) fit through a hole by their width, end first, so their
+// "fit" comes from the width (with some allowance for length), not the length.
+function footprint(parts) {
+  let hx = 0, hz = 0;
+  for (const q of parts) {
+    const p = q.p || [0, 0, 0], r = q.r || [0, 0, 0], k = q.k || [1, 1, 1], d = q.d;
+    let ex, ez;
+    if (q.s === 'box' || q.s === 'gable') { ex = d[0] / 2; ez = d[2] / 2; }
+    else if (q.s === 'cyl') { const rad = Math.max(d[0], d[1]), len = d[2] / 2; ex = rad; ez = rad; if (Math.abs(Math.sin(r[2])) > 0.7) ex = len; if (Math.abs(Math.sin(r[0])) > 0.7) ez = len; }
+    else if (q.s === 'cone') { ex = ez = d[0]; }
+    else if (q.s === 'plane') { ex = d[0] / 2; ez = d[1] / 2; }
+    else { ex = d[0] * k[0]; ez = d[0] * k[2]; }
+    if (Math.abs(Math.sin(r[1])) > 0.7) [ex, ez] = [ez, ex];
+    hx = Math.max(hx, Math.abs(p[0]) + ex); hz = Math.max(hz, Math.abs(p[2]) + ez);
+  }
+  return { hx, hz };
+}
+function fitLongThings(kinds) {
+  for (const k of kinds) {
+    if (!k.parts || k.wall || k.pylon || k.crate || k.mobile || k.prize) continue; // not animals (tall) or vehicles (boxy)
+    const { hx, hz } = footprint(k.parts), major = Math.max(hx, hz), minor = Math.min(hx, hz);
+    if (major < 0.3 || major / Math.max(minor, 0.01) < 2.4 || (k.h || 0) > major * 2.5) continue; // genuinely long and thin, and not tall
+    const auto = Math.max(minor * 1.3, major * 0.5);
+    const cur = k.fitR ?? k.r;
+    if (auto < cur * 0.92) { k.fitR = +auto.toFixed(2); k.long = hx >= hz ? 'x' : 'z'; k.minor = +minor.toFixed(2); }
+  }
+}
+
 export const THEMES = { city: CITY, nature: NATURE, garden: GARDEN, alien: ALIEN };
 export const THEME_IDS = ['city', 'nature', 'garden', 'alien'];
 
@@ -483,9 +514,9 @@ NATURE.trail = { post: 'post', lamp: 'lantern', sign: 'sign', postGap: 2.6, lamp
       { s: 'box', d: [0.4, 0.012, 0.018], p: [-0.01, 0.162, 0], c: BLK },
       { s: 'ico', d: [0.04], k: [1, 0.4, 1], p: [0.06, 0.145, 0.08], c: BLK }, { s: 'ico', d: [0.04], k: [1, 0.4, 1], p: [-0.08, 0.14, -0.08], c: BLK },
       { s: 'ico', d: [0.04], k: [1, 0.4, 1], p: [0.07, 0.145, -0.09], c: BLK }, { s: 'ico', d: [0.04], k: [1, 0.4, 1], p: [-0.07, 0.14, 0.09], c: BLK }] },
-    { id: 'daisy', name: 'daisy', tier: 0, r: 0.2, h: 0.5, place: 'cluster', weight: 3, parts: [
-      { s: 'cyl', d: [0.015, 0.015, 0.45, 4], p: [0, 0.22, 0], c: G }, { s: 'cyl', d: [0.17, 0.17, 0.02, 8], p: [0, 0.46, 0], c: 0xf8f6ee },
-      { s: 'sph', d: [0.065], k: [1, 0.5, 1], p: [0, 0.48, 0], c: 0xf2c21b }] },
+    // a fallen petal: the small snack (daisies themselves tower over the bugs, as they would for an ant)
+    { id: 'petal', name: 'fallen petal', tier: 0, r: 0.16, h: 0.04, place: 'cluster', weight: 3, colors: [0xf8f6ee, 0xff8fc8, 0xf2c21b, 0xe8505b], parts: [
+      { s: 'sph', d: [0.15, 8, 3], k: [1.1, 0.12, 0.6], p: [0, 0.02, 0], c: '$' }] },
     // tier 1
     keep.gpebble, keep.berry, keep.clover,
     { id: 'beetle', name: 'beetle', tier: 1, r: 0.45, h: 0.38, place: 'any', weight: 3, mobile: { speed: 1.4, flee: true }, colors: [0x2e8b57, 0x2d5fa8, 0x8b1e1e, 0x6a3fa0], parts: [
@@ -507,9 +538,12 @@ NATURE.trail = { post: 'post', lamp: 'lantern', sign: 'sign', postGap: 2.6, lamp
       ...[-0.45, -0.22, 0, 0.22].map((x, i) => ({ s: 'sph', d: [0.13, 7, 4], p: [x, 0.13 + (i % 2) * 0.03, 0], c: i % 2 ? 0x7ac04a : 0x5a9a38 })),
       { s: 'sph', d: [0.15, 7, 5], p: [0.46, 0.17, 0], c: 0x3f7a2a },
       { s: 'cyl', d: [0.012, 0.012, 0.18, 4], p: [0.52, 0.34, 0.05], r: [0.3, 0, -0.3], c: BLK }, { s: 'cyl', d: [0.012, 0.012, 0.18, 4], p: [0.52, 0.34, -0.05], r: [-0.3, 0, -0.3], c: BLK }] },
-    { id: 'tulip', name: 'tulip', tier: 1, r: 0.3, h: 1.35, place: 'cluster', weight: 3, colors: [0xe8505b, 0xff8fc8, 0xf2c21b, 0x9b6bd6], parts: [
-      { s: 'cyl', d: [0.03, 0.03, 1.05, 5], p: [0, 0.52, 0], c: G }, { s: 'sph', d: [0.14], k: [0.6, 2.4, 0.25], p: [0.1, 0.38, 0], r: [0, 0, -0.3], c: GD },
-      { s: 'cyl', d: [0.17, 0.1, 0.32, 7], p: [0, 1.17, 0], c: '$' }] },
+    { id: 'daisy', name: 'daisy', tier: 2, r: 0.9, h: 2.5, place: 'cluster', weight: 2, parts: scaleParts([
+      { s: 'cyl', d: [0.015, 0.015, 0.45, 4], p: [0, 0.22, 0], c: G }, { s: 'cyl', d: [0.17, 0.17, 0.02, 10], p: [0, 0.46, 0], c: 0xf8f6ee },
+      { s: 'sph', d: [0.065, 8, 5], k: [1, 0.5, 1], p: [0, 0.48, 0], c: 0xf2c21b }, { s: 'sph', d: [0.05, 6, 3], k: [1.6, 0.2, 0.6], p: [0.06, 0.2, 0], r: [0, 0, -0.4], c: GD }], 5.2) },
+    { id: 'tulip', name: 'tulip', tier: 2, r: 1.05, h: 4.7, place: 'cluster', weight: 2, colors: [0xe8505b, 0xff8fc8, 0xf2c21b, 0x9b6bd6], parts: scaleParts([
+      { s: 'cyl', d: [0.03, 0.03, 1.05, 5], p: [0, 0.52, 0], c: G }, { s: 'sph', d: [0.14, 8, 5], k: [0.6, 2.4, 0.25], p: [0.1, 0.38, 0], r: [0, 0, -0.3], c: GD },
+      { s: 'cyl', d: [0.17, 0.1, 0.32, 7], p: [0, 1.17, 0], c: '$' }], 3.5) },
     { id: 'tuft', name: 'grass tuft', tier: 1, r: 0.4, h: 1.6, place: 'cluster', weight: 5, colors: [0x5a9a3a, 0x6aaa42, 0x4f8a32], parts: cones(5, 1, '$') },
     { id: 'cookie', name: 'cookie', tier: 1, r: 0.55, h: 0.2, place: 'any', weight: 1, parts: [
       { s: 'cyl', d: [0.55, 0.55, 0.16, 12], p: [0, 0.08, 0], c: 0xc98a4a },
@@ -585,8 +619,9 @@ NATURE.trail = { post: 'post', lamp: 'lantern', sign: 'sign', postGap: 2.6, lamp
     } },
     { id: 'flowerbed', r: 5.5, weight: 3, build: (rng) => {
       const out = [];
-      for (let i = 0; i < 7; i++) out.push({ k: 'tulip', x: rng.range(-3, 3), z: rng.range(-2.5, 2.5) });
-      for (let i = 0; i < 7; i++) out.push({ k: 'daisy', x: rng.range(-4, 4), z: rng.range(-3.5, 3.5) });
+      // tall flowers on a loose grid so they don't grow through each other; petals underneath
+      for (const [x, z] of [[-3, -2.2], [0, -2.6], [3, -2.2], [-1.5, 0.4], [1.6, 0.2], [-3.2, 2.6], [0.2, 2.8], [3.3, 2.4]]) out.push({ k: rng.next() < 0.5 ? 'tulip' : 'daisy', x: x + rng.range(-0.3, 0.3), z: z + rng.range(-0.3, 0.3) });
+      for (let i = 0; i < 10; i++) out.push({ k: 'petal', x: rng.range(-4, 4), z: rng.range(-3.5, 3.5) });
       out.push({ k: 'clover', x: 3.4, z: 2.4 }, { k: 'clover', x: -3.6, z: -2.2 }, { k: 'tuft', x: -4.2, z: 2.6 }, { k: 'tuft', x: 4.2, z: -2.8 }, { k: 'fern', x: 0, z: -4.2 });
       out.push(...penned('ladybug', 2, 3.5, rng), { k: 'butterfly', x: rng.range(-2, 2), z: rng.range(-2, 2), home: 4 });
       return out;
@@ -664,3 +699,11 @@ NATURE.trail = { post: 'post', lamp: 'lantern', sign: 'sign', postGap: 2.6, lamp
       { s: 'box', d: [1.7, 1.2, 1.7], p: [-0.1, 3.3, 0.1], r: [0, 0.8, 0], c: '$' }] },
   );
 }
+
+// ---- last: district and cage-prize objects, then the long-thing fit ---------
+// (must come after every block above: the garden's list is rebuilt from scratch earlier)
+CITY.kinds.push(...CITY_DISTRICT_KINDS, ...PRIZE_KINDS.city);
+NATURE.kinds.push(...NATURE_DISTRICT_KINDS, ...PRIZE_KINDS.nature);
+GARDEN.kinds.push(...GARDEN_DISTRICT_KINDS, ...PRIZE_KINDS.garden);
+ALIEN.kinds.push(...ALIEN_DISTRICT_KINDS, ...PRIZE_KINDS.alien);
+for (const T of [CITY, NATURE, GARDEN, ALIEN]) fitLongThings(T.kinds);
